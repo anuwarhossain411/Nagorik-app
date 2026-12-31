@@ -96,6 +96,8 @@ const live_=u=>{const a=u&&user(u);return !!a&&a.status!=='closed'};
 for(const t of ['users','orders'])if(!db.prepare(`PRAGMA table_info(${t})`).all().some(x=>x.name==='area'))db.exec(`ALTER TABLE ${t} ADD COLUMN area TEXT NOT NULL DEFAULT ''`);
 db.exec('CREATE TABLE IF NOT EXISTS favs(id INTEGER PRIMARY KEY, u TEXT, kind TEXT, bill TEXT, val TEXT, label TEXT, UNIQUE(u,kind,bill,val)); CREATE TABLE IF NOT EXISTS closes(day TEXT PRIMARY KEY, at INTEGER, by TEXT, data TEXT)');
 for(const op of ['UPDATE','DELETE'])db.exec(`CREATE TRIGGER IF NOT EXISTS keep_closes_${op} BEFORE ${op} ON closes BEGIN SELECT RAISE(ABORT,'history is append only'); END`);
+/* ব্যানারের লিংক ও চাপ গোনা */
+for(const [c,d] of [['link',"TEXT NOT NULL DEFAULT ''"],['clicks','INTEGER NOT NULL DEFAULT 0']])if(!db.prepare('PRAGMA table_info(banners)').all().some(x=>x.name===c))db.exec(`ALTER TABLE banners ADD COLUMN ${c} ${d}`);
 if(!one("SELECT 1 FROM users WHERE role='owner'")){
   const pw=process.env.OWNER_PASSWORD||'';
   if(pw.length<10){console.error('প্রথমবার চালাতে OWNER_PASSWORD (কমপক্ষে ১০ অক্ষর) দিন।');process.exit(1)}
@@ -104,7 +106,7 @@ if(!one("SELECT 1 FROM users WHERE role='owner'")){
 for(const a of q('SELECT u,role FROM users WHERE uid IS NULL ORDER BY at'))setUid(a.u,a.role);
 
 /* ---- সেটিংস, দাম ---- */
-const DEF={company:'নাগরিক রিচার্জ অ্যাপ',arOn:'',arUrl:'',arMethod:'POST',arHeaders:'',arBody:'',arSuccess:'',arOp_gp:'GP',arOp_robi:'ROBI',arOp_bl:'BL',arOp_at:'AIRTEL',color:'#12852f',th_bg:'#070d1a',th_surface:'#16213a',th_accent:'#12b76a',th_accent2:'#7c5cff',th_text:'#eef3ff',th_glow:'#3ee6b0',suppicon:'',logo_tt:'',arOp_tt:'TELETALK',rechargeCost:'100',helpline:'01777-735884',subLimit:'5000',loginimg:'',paynote:'',bkash:'',nagad:'',rocket:'',refBonus:'0',refNew:'0',shopComm:'2',agentRate:'3',bills:'1',logo:'',logo_gp:'',logo_robi:'',logo_bl:'',logo_at:'',tgToken:'',tgChat:'',approveOver:'0'};
+const DEF={company:'নাগরিক রিচার্জ অ্যাপ',arOn:'',arUrl:'',arMethod:'POST',arHeaders:'',arBody:'',arSuccess:'',arOp_gp:'GP',arOp_robi:'ROBI',arOp_bl:'BL',arOp_at:'AIRTEL',color:'#12852f',tiles:'',th_bg:'#070d1a',th_surface:'#16213a',th_accent:'#12b76a',th_accent2:'#7c5cff',th_text:'#eef3ff',th_glow:'#3ee6b0',suppicon:'',logo_tt:'',arOp_tt:'TELETALK',rechargeCost:'100',helpline:'01777-735884',subLimit:'5000',loginimg:'',paynote:'',bkash:'',nagad:'',rocket:'',refBonus:'0',refNew:'0',shopComm:'2',agentRate:'3',bills:'1',logo:'',logo_gp:'',logo_robi:'',logo_bl:'',logo_at:'',tgToken:'',tgChat:'',approveOver:'0'};
 const settings=()=>({...DEF,...Object.fromEntries(q('SELECT * FROM settings').map(r=>[r.k,r.v]))});
 const isSecret=k=>k.startsWith('tg')||k.startsWith('ar');
 const publicSettings=()=>Object.fromEntries(Object.entries(settings()).filter(([k])=>!isSecret(k)));
@@ -524,9 +526,21 @@ on('POST','offers','offers',({body,me})=>{
   if(old)run('UPDATE offers SET name=?,pct=?,op=?,anim=?,ends=?,ids=?,active=?,img=?,district=? WHERE id=?',...d,old.id);else run('INSERT INTO offers(name,pct,op,anim,ends,ids,active,img,district) VALUES(?,?,?,?,?,?,?,?,?)',...d);
   audit(me.u,`অফার সেভ: ${name}, ${pct}%`);return {}});
 on('DELETE','offers/(\\d+)','offers',({me,m})=>{run('DELETE FROM offers WHERE id=?',+m[1]);audit(me.u,'অফার মুছেছেন #'+m[1]);return {}});
-on('POST','banners','packs',({body,me})=>{const t=str(body.text,100,'ব্যানারের লেখা দিন।'),old=body.id?one('SELECT * FROM banners WHERE id=?',+body.id):null,img=saveImg(body.img)??old?.img??null,anim=ANIMS.includes(body.anim)?body.anim:'';
+const BLINKS=['offers','divisional','recharge','services','best'];
+const TILE_KEYS=['recharge','bill','ff','pubg','all',...OPS.map(o=>Array.isArray(o)?o[0]:o),'divisional','offers'];
+on('POST','banners/(\\d+)/click',null,({m})=>{run('UPDATE banners SET clicks=clicks+1 WHERE id=?',+m[1]);return {}});
+/* হোম পেজের বাটনের রং, ছবি ও অ্যানিমেশন */
+on('POST','tiles','owner',({body,me})=>{const key=String(body.key);need(TILE_KEYS.includes(key),'কোন বাটন বেছে নিন।');
+  let all={};try{all=JSON.parse(settings().tiles||'{}')}catch{}
+  if(body.reset)delete all[key];else{const t={...all[key]};
+    for(const k of ['bg','lc'])if(body[k]!==undefined){need(body[k]===''||/^#[0-9a-f]{6}$/i.test(body[k]),'রঙ ভুল।');if(body[k])t[k]=body[k];else delete t[k]}
+    const id=saveImg(body.img);if(id)t.img=id;if(body.noimg)delete t.img;
+    t.anim=ANIMS.includes(body.anim)?body.anim:'';t.full=body.full?1:0;all[key]=t}
+  run('INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v','tiles',JSON.stringify(all));audit(me.u,'হোম বাটন বদলেছেন: '+key);return {}});
+on('POST','banners','packs',({body,me})=>{const t=str(body.text,100,'ব্যানারের লেখা দিন।'),old=body.id?one('SELECT * FROM banners WHERE id=?',+body.id):null,img=saveImg(body.img)??old?.img??null,anim=ANIMS.includes(body.anim)?body.anim:'',link=String(body.link??old?.link??'').trim();
+  need(!link||BLINKS.includes(link)||/^https:\/\/[^\s"'<>]{4,300}$/.test(link),'লিংক https:// দিয়ে শুরু হতে হবে।');
   const hours=Number(body.hours)||0,until=body.noend?0:endTime(Number(body.untilAt)||0,hours,old),active=body.active===false?0:1;
-  if(old)run('UPDATE banners SET text=?,img=?,anim=?,until=?,active=? WHERE id=?',t,img,anim,until,active,old.id);else run('INSERT INTO banners(text,img,anim,until,active) VALUES(?,?,?,?,?)',t,img,anim,until,active);audit(me.u,'ব্যানার সেভ: '+t);return {}});
+  if(old)run('UPDATE banners SET text=?,img=?,anim=?,until=?,active=?,link=? WHERE id=?',t,img,anim,until,active,link,old.id);else run('INSERT INTO banners(text,img,anim,until,active,link) VALUES(?,?,?,?,?,?)',t,img,anim,until,active,link);audit(me.u,'ব্যানার সেভ: '+t);return {}});
 on('DELETE','banners/(\\d+)','packs',({m})=>{run('DELETE FROM banners WHERE id=?',+m[1]);return {}});
 
 const below=(me,u)=>{const a=user(u);need(a,'অ্যাকাউন্ট নেই।',404);need(a.role!=='owner'&&(LVL[a.role]<LVL[me.role]),'এই ক্ষমতা আপনার নেই।',403);need(a.status!=='closed','এই অ্যাকাউন্ট বন্ধ করা হয়েছে।',409);return a};
@@ -680,7 +694,7 @@ on('GET','audit','reports',({query})=>{const t='%'+String(query.get('q')||'').sl
   return {log:q('SELECT at,by,what FROM log WHERE at>=? AND at<? AND (by LIKE ? OR what LIKE ?) ORDER BY id DESC LIMIT 200',from,to,t,t)}});
 
 /* ---- সার্ভার ---- */
-const FILES={'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/style.css':['style.css','text/css']};
+const FILES={'/sw.js':['sw.js','text/javascript'],'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/style.css':['style.css','text/css']};
 /* public ফোল্ডারে খোঁজে; আপলোডের সময় ফোল্ডার ভেঙে গেলে server.js-এর পাশ থেকেও নেয় */
 const findPage=f=>[path.join(__dirname,'public',f),path.join(__dirname,f)].find(p=>fs.existsSync(p));
 for(const [f] of Object.values(FILES))if(!findPage(f))console.error('ফাইল পাওয়া যায়নি: public/'+f+' আপলোড করুন।');
@@ -688,10 +702,12 @@ async function readJson(req,max){let n=0;const c=[];for await(const d of req){n+
   let v;try{v=JSON.parse(Buffer.concat(c).toString()||'{}')}catch{need(false,'ভুল অনুরোধ।')}need(v&&typeof v==='object','ভুল অনুরোধ।');return v}
 const clientIp=req=>(process.env.TRUST_PROXY==='1'&&String(req.headers['x-forwarded-for']||'').split(',').pop().trim())||req.socket.remoteAddress;
 /* লাইভ সিঙ্ক: কিছু বদলালে খোলা অ্যাপগুলোকে শুধু "বদলেছে" জানানো হয়, কোনো তথ্য যায় না */
-const live=new Set(),QUIET=/^\/api\/(track|search|login|logout|ads\/view|ads\/\d+\/click|notes\/seen|recover|pin|logout-all|2fa\/\w+|favs|favs\/\d+|me\/area)$/;
+const live=new Set(),QUIET=/^\/api\/(track|search|login|logout|ads\/view|ads\/\d+\/click|notes\/seen|recover|pin|logout-all|2fa\/\w+|favs|favs\/\d+|me\/area|banners\/\d+\/click)$/;
 let pending=null;
 function changed(){if(!pending)pending=setTimeout(()=>{pending=null;for(const c of live)c.res.write('data: change\n\n')},400)}
 setInterval(()=>{for(const c of live)c.res.write(': ping\n\n')},25000).unref();
+/* সার্চ ইঞ্জিন ও শেয়ারের জন্য পুরো ঠিকানা: SITE_URL, না থাকলে অনুরোধের হোস্ট */
+const baseUrl=req=>{const h=String(req.headers.host||'');return /^https:\/\/[\w.-]+$/.test(process.env.SITE_URL||'')?process.env.SITE_URL:/^[\w.-]+(:\d+)?$/.test(h)?(process.env.INSECURE_COOKIE==='1'?'http://':'https://')+h:''};
 const ONCE=/^\/api\/(orders|wallet\/move|topups|finance|users\/\w+|agent\/shops\/\d+)$/;
 http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','same-origin');if(process.env.INSECURE_COOKIE!=='1')res.setHeader('Strict-Transport-Security','max-age=15552000');
@@ -699,7 +715,13 @@ http.createServer(async(req,res)=>{
   const send=(c,o)=>{res.writeHead(c,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(o))};
   try{
     const url=req.url.split('?')[0];
-    if(req.method==='GET'&&Object.hasOwn(FILES,url)){const[f,t]=FILES[url],p=findPage(f);need(p,'public/'+f+' ফাইলটা সার্ভারে নেই। আপলোড করুন।',500);const data=fs.readFileSync(p);res.writeHead(200,{'Content-Type':t+'; charset=utf-8'});return res.end(data)}
+    if(req.method==='GET'&&Object.hasOwn(FILES,url)){const[f,t]=FILES[url],p=findPage(f);need(p,'public/'+f+' ফাইলটা সার্ভারে নেই। আপলোড করুন।',500);let data=fs.readFileSync(p);if(url==='/')data=data.toString().replaceAll('{{BASE}}',baseUrl(req));res.writeHead(200,{'Content-Type':t+'; charset=utf-8','Cache-Control':'no-cache'});return res.end(data)}
+    const icon=req.method==='GET'&&/^\/icon-(192|512)\.png$/.exec(url);
+    if(icon){const p=findPage('icon-'+icon[1]+'.png');need(p,'আইকন নেই।',404);res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public, max-age=86400'});return res.end(fs.readFileSync(p))}
+    if(req.method==='GET'&&url==='/manifest.webmanifest'){const c=settings();res.writeHead(200,{'Content-Type':'application/manifest+json; charset=utf-8','Cache-Control':'no-cache'});
+      return res.end(JSON.stringify({name:c.company,short_name:c.company.slice(0,14),lang:'bn',start_url:'/',scope:'/',display:'standalone',background_color:c.th_bg,theme_color:c.th_bg,icons:[192,512].map(n=>({src:`/icon-${n}.png`,sizes:`${n}x${n}`,type:'image/png',purpose:'any maskable'}))}))}
+    if(req.method==='GET'&&url==='/robots.txt'){res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'});return res.end(`User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ${baseUrl(req)}/sitemap.xml\n`)}
+    if(req.method==='GET'&&url==='/sitemap.xml'){res.writeHead(200,{'Content-Type':'application/xml; charset=utf-8'});return res.end(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${baseUrl(req)}/</loc></url></urlset>`)}
     const sid=/(?:^|; )sid=([\w-]+)/.exec(req.headers.cookie||'')?.[1];
     const session=()=>sid?one("SELECT users.* FROM sessions JOIN users USING(u) WHERE t=? AND exp>? AND locked=0 AND status='ok'",sha(sid),Date.now()):undefined;
     let m=/^\/files\/(\d+)$/.exec(url);

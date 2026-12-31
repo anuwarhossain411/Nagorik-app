@@ -103,3 +103,21 @@ body:has(#sheet:not([hidden])) #fresh{display:none}
 
 .fav{display:inline-flex;gap:2px}
 .favbox summary{cursor:pointer;padding:8px 0}
+
+/* হোম বাটন */
+.quick button.full,.ops button.full{overflow:hidden;justify-content:flex-end}
+.tbg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+button.full .tl{position:relative;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:0 4px}
+.mv{display:inline-block}.mv.ball{animation:spin 2.4s linear infinite}.mv.kick,.mv.gift{animation:hop 1.4s ease-in-out infinite}.mv.fire,.mv.rain{animation:beat 1.2s ease-in-out infinite}.mv.storm{animation:shake 1.1s ease-in-out infinite}
+.slide[data-a]{cursor:pointer}
+/* আলাদিন টানা ও জিন */
+#fab{touch-action:none;user-select:none}#fab img{pointer-events:none}#fab.drag{animation:none;opacity:.85}
+.genie{text-align:center;overflow:hidden}.genie p{font-weight:700;margin:6px 0 0;animation:fadein 1s .9s both}
+.spirit{display:flex;flex-direction:column;align-items:center;line-height:1}.spirit span{font-size:64px;animation:rise-genie 1.4s cubic-bezier(.3,1.4,.5,1) both}.spirit b{font-size:40px}
+.spirit i{width:14px;height:14px;border-radius:50%;background:var(--border-glow);filter:blur(5px);animation:puff 1.4s ease-out both}
+@keyframes rise-genie{from{transform:translateY(60px) scale(.1);opacity:0}}
+@keyframes puff{from{transform:translateY(70px) scale(.5)}to{transform:scale(6);opacity:0}}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}}
+@media (prefers-reduced-motion:reduce){.mv,.spirit span,.spirit i,.genie p{animation:none!important}.spirit i{display:none}}
+.quick .tl{font-size:inherit}
+.quick .logo{font-size:22px}
