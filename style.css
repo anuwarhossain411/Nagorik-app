@@ -100,3 +100,6 @@ body:has(#sheet:not([hidden])) #fresh{display:none}
 .btnlink{display:inline-block;border:1px solid var(--edge);border-radius:13px;padding:8px 13px;box-shadow:var(--bevel);text-decoration:none;color:var(--text-primary);margin-top:8px}.btnlink.wa{background:#1fa855;color:#fff;border-color:transparent}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid var(--edge);padding:4px 6px;text-align:left;white-space:nowrap}
 @media print{:root{--bg-primary:#fff!important;--surface-glass:#fff!important;--text-primary:#000!important}body{background:#fff;color:#000}#nav,#fab,#fresh,#head,.tabs,.noprint,button{display:none!important}main{max-width:none}.card{box-shadow:none;backdrop-filter:none}.scroll{overflow:visible}td,th{white-space:normal;border-color:#999}}
+
+.fav{display:inline-flex;gap:2px}
+.favbox summary{cursor:pointer;padding:8px 0}
