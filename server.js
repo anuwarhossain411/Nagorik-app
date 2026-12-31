@@ -1,6 +1,7 @@
 'use strict';
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {DatabaseSync}=require('node:sqlite');
+const zlib=require('node:zlib');
 const PORT=process.env.PORT||3000, DIR=process.env.DATA_DIR||path.join(__dirname,'data');
 fs.mkdirSync(DIR,{recursive:true});
 const db=new DatabaseSync(path.join(DIR,'data.db'));
@@ -45,11 +46,20 @@ CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, at INTEGER, u TEXT, tar
 CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY, u TEXT, subject TEXT, ord INTEGER, status TEXT, at INTEGER, updated INTEGER);
 CREATE TABLE IF NOT EXISTS ticket_msgs(id INTEGER PRIMARY KEY, tid INTEGER, at INTEGER, by TEXT, staff INTEGER, text TEXT);`);
 if(!db.prepare('PRAGMA table_info(users)').all().some(x=>x.name==='seen'))db.exec('ALTER TABLE users ADD COLUMN seen INTEGER NOT NULL DEFAULT 0');
+for(const [t,c,d] of [['users','cwallet','INTEGER NOT NULL DEFAULT 0'],['users','pin','TEXT'],['packs','tag',"TEXT NOT NULL DEFAULT ''"],['packs','cashback','INTEGER NOT NULL DEFAULT 0'],['packs','hidden','INTEGER NOT NULL DEFAULT 0'],['orders','cashback','INTEGER NOT NULL DEFAULT 0'],['orders','postpaid','INTEGER NOT NULL DEFAULT 0'],['banners','until','INTEGER NOT NULL DEFAULT 0'],['banners','active','INTEGER NOT NULL DEFAULT 1'],['ticket_msgs','file','INTEGER'],['ticket_msgs','ftype','TEXT'],['files','ticket','INTEGER']])if(!db.prepare(`PRAGMA table_info(${t})`).all().some(x=>x.name===c))db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
+db.exec(`CREATE TABLE IF NOT EXISTS login_log(id INTEGER PRIMARY KEY, at INTEGER, u TEXT, ok INTEGER, ip TEXT, device TEXT);
+CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY, at INTEGER, u TEXT, detail TEXT, seen INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS approvals(id INTEGER PRIMARY KEY, at INTEGER, by TEXT, kind TEXT, target TEXT, amt INTEGER, data TEXT, status TEXT, decided_by TEXT, decided_at INTEGER);`);
+for(const [c,d] of [['totp','TEXT'],['totp_on','INTEGER NOT NULL DEFAULT 0'],['totp_last','INTEGER NOT NULL DEFAULT 0'],['backup','TEXT']])if(!db.prepare('PRAGMA table_info(users)').all().some(x=>x.name===c))db.exec(`ALTER TABLE users ADD COLUMN ${c} ${d}`);
 const q=(s,...a)=>db.prepare(s).all(...a), one=(s,...a)=>db.prepare(s).get(...a), run=(s,...a)=>db.prepare(s).run(...a);
 
-const OPS=['gp','robi','bl','at'], TYPES=['এমবি','মিনিট','বান্ডেল'], ANIMS=['','ball','kick','rain','storm','fire','gift'], PAYS=['bkash','nagad','rocket'];
+const OPS=['gp','robi','bl','at','tt'], TYPES=['এমবি','মিনিট','বান্ডেল'], ANIMS=['','ball','kick','rain','storm','fire','gift'], PAYS=['bkash','nagad','rocket'];
 const DISTRICTS='বাগেরহাট বান্দরবান বরগুনা বরিশাল ভোলা বগুড়া ব্রাহ্মণবাড়িয়া চাঁদপুর চট্টগ্রাম চুয়াডাঙ্গা কক্সবাজার কুমিল্লা ঢাকা দিনাজপুর ফরিদপুর ফেনী গাইবান্ধা গাজীপুর গোপালগঞ্জ হবিগঞ্জ জামালপুর যশোর ঝালকাঠি ঝিনাইদহ জয়পুরহাট খাগড়াছড়ি খুলনা কিশোরগঞ্জ কুড়িগ্রাম কুষ্টিয়া লক্ষ্মীপুর লালমনিরহাট মাদারীপুর মাগুরা মানিকগঞ্জ মেহেরপুর মৌলভীবাজার মুন্সিগঞ্জ ময়মনসিংহ নওগাঁ নড়াইল নারায়ণগঞ্জ নরসিংদী নাটোর চাঁপাইনবাবগঞ্জ নেত্রকোনা নীলফামারী নোয়াখালী পাবনা পঞ্চগড় পটুয়াখালী পিরোজপুর রাজবাড়ী রাজশাহী রাঙামাটি রংপুর সাতক্ষীরা শরীয়তপুর শেরপুর সিরাজগঞ্জ সুনামগঞ্জ সিলেট টাঙ্গাইল ঠাকুরগাঁও'.split(' ');
+const DIVISIONS=Object.fromEntries(Object.entries({'ঢাকা':'ঢাকা ফরিদপুর গাজীপুর গোপালগঞ্জ কিশোরগঞ্জ মাদারীপুর মানিকগঞ্জ মুন্সিগঞ্জ নারায়ণগঞ্জ নরসিংদী রাজবাড়ী শরীয়তপুর টাঙ্গাইল','চট্টগ্রাম':'বান্দরবান ব্রাহ্মণবাড়িয়া চাঁদপুর চট্টগ্রাম কক্সবাজার কুমিল্লা ফেনী খাগড়াছড়ি লক্ষ্মীপুর নোয়াখালী রাঙামাটি','রাজশাহী':'বগুড়া জয়পুরহাট নওগাঁ নাটোর চাঁপাইনবাবগঞ্জ পাবনা রাজশাহী সিরাজগঞ্জ','খুলনা':'বাগেরহাট চুয়াডাঙ্গা যশোর ঝিনাইদহ খুলনা কুষ্টিয়া মাগুরা মেহেরপুর নড়াইল সাতক্ষীরা','বরিশাল':'বরগুনা বরিশাল ভোলা ঝালকাঠি পটুয়াখালী পিরোজপুর','সিলেট':'হবিগঞ্জ মৌলভীবাজার সুনামগঞ্জ সিলেট','রংপুর':'দিনাজপুর গাইবান্ধা কুড়িগ্রাম লালমনিরহাট নীলফামারী পঞ্চগড় রংপুর ঠাকুরগাঁও','ময়মনসিংহ':'জামালপুর ময়মনসিংহ নেত্রকোনা শেরপুর'}).map(([k,v])=>[k+' বিভাগ',v.split(' ')]));
+const inArea=(area,d)=>!area||area===d||!!DIVISIONS[area]?.includes(d);
 const district=v=>{const d=String(v||'');need(!d||DISTRICTS.includes(d),'জেলা ঠিক নেই।');return d};
+/* প্যাকেজ বা অফার জেলা অথবা পুরো বিভাগের জন্য হতে পারে */
+const area=v=>{const d=String(v||'');need(!d||DISTRICTS.includes(d)||Object.hasOwn(DIVISIONS,d),'জেলা বা বিভাগ ঠিক নেই।');return d};
 const LVL={customer:0,shop:0,agent:0,support:1,sub:2,admin:3,super:4,owner:5};
 /* স্টাফের অনুমতি। সেটিংস, কমিশন আর API সবসময় শুধু ওনারের */
 const PERMS=['orders','funds','offers','packs','users','reports','support'];
@@ -83,14 +93,14 @@ if(!one("SELECT 1 FROM users WHERE role='owner'")){
 for(const a of q('SELECT u,role FROM users WHERE uid IS NULL ORDER BY at'))setUid(a.u,a.role);
 
 /* ---- সেটিংস, দাম ---- */
-const DEF={company:'নাগরিক রিচার্জ অ্যাপ',arOn:'',arUrl:'',arMethod:'POST',arHeaders:'',arBody:'',arSuccess:'',arOp_gp:'GP',arOp_robi:'ROBI',arOp_bl:'BL',arOp_at:'AIRTEL',color:'#12852f',rechargeCost:'100',helpline:'01777-735884',subLimit:'5000',loginimg:'',paynote:'',bkash:'',nagad:'',rocket:'',refBonus:'0',refNew:'0',shopComm:'2',agentRate:'3',bills:'',logo:'',logo_gp:'',logo_robi:'',logo_bl:'',logo_at:'',tgToken:'',tgChat:''};
+const DEF={company:'নাগরিক রিচার্জ অ্যাপ',arOn:'',arUrl:'',arMethod:'POST',arHeaders:'',arBody:'',arSuccess:'',arOp_gp:'GP',arOp_robi:'ROBI',arOp_bl:'BL',arOp_at:'AIRTEL',color:'#12852f',th_bg:'#070d1a',th_surface:'#16213a',th_accent:'#12b76a',th_accent2:'#7c5cff',th_text:'#eef3ff',th_glow:'#3ee6b0',suppicon:'',logo_tt:'',arOp_tt:'TELETALK',rechargeCost:'100',helpline:'01777-735884',subLimit:'5000',loginimg:'',paynote:'',bkash:'',nagad:'',rocket:'',refBonus:'0',refNew:'0',shopComm:'2',agentRate:'3',bills:'1',logo:'',logo_gp:'',logo_robi:'',logo_bl:'',logo_at:'',tgToken:'',tgChat:'',approveOver:'0'};
 const settings=()=>({...DEF,...Object.fromEntries(q('SELECT * FROM settings').map(r=>[r.k,r.v]))});
 const isSecret=k=>k.startsWith('tg')||k.startsWith('ar');
 const publicSettings=()=>Object.fromEntries(Object.entries(settings()).filter(([k])=>!isSecret(k)));
 const offers=()=>q('SELECT * FROM offers').map(o=>({...o,ids:JSON.parse(o.ids),live:!!o.active&&(!o.ends||o.ends>=today())}));
 /* dist: গ্রাহকের বেছে নেওয়া জেলা; null হলে স্টাফের জন্য সব প্যাকেজ */
 function priced(dist){const live=offers().filter(o=>o.live),now=Date.now(),all=dist===null;
-  return q('SELECT * FROM packs').filter(p=>all||!p.district||p.district===dist).map(p=>{const d=live.filter(o=>(!o.district||o.district===(all?p.district:dist))&&(!o.op||o.op===p.op)&&(!o.ids.length||o.ids.includes(p.id))).sort((a,b)=>b.pct-a.pct)[0];
+  return q('SELECT * FROM packs').filter(p=>all||!p.hidden&&inArea(p.district,dist)).map(p=>{const d=live.filter(o=>(!o.district||inArea(o.district,all?p.district:dist)||o.district===p.district&&all)&&(!o.op||o.op===p.op)&&(!o.ids.length||o.ids.includes(p.id))).sort((a,b)=>b.pct-a.pct)[0];
     const sale=p.offer&&(!p.until||p.until>now),base=sale?p.offer:p.price;
     return {...p,until:sale?p.until:0,cost:d?Math.round(base*(100-d.pct)/100):base,deal:d?d.name:''}})}
 function commOf(shop){const s=settings(),a=shop.parent&&user(shop.parent);let c=shop.rate??Number(s.shopComm);
@@ -108,13 +118,19 @@ function money(u,amt,note,by,contra){
   run('UPDATE users SET balance=? WHERE u=?',bal,u);run('INSERT INTO ledger(at,u,amt,bal,note,by) VALUES(?,?,?,?,?,?)',Date.now(),u,amt,bal,note,by);
   post(note,by,[['wallet:'+u,-amt],[contra,amt]]);
 }
+/* কমিশন ওয়ালেট: কমিশন, রেফারেল আর ক্যাশব্যাক এখানে জমে; শুধু মেইন ব্যালেন্সে নেওয়া যায় */
+function earn(u,amt,note,by,contra){
+  const a=user(u);need(a,'অ্যাকাউন্ট নেই।',404);const bal=a.cwallet+amt;need(bal>=0,'কমিশন ওয়ালেটে যথেষ্ট টাকা নেই।');
+  run('UPDATE users SET cwallet=? WHERE u=?',bal,u);run('INSERT INTO ledger(at,u,amt,bal,note,by) VALUES(?,?,?,?,?,?)',Date.now(),u,amt,bal,'কমিশন ওয়ালেট: '+note,by);
+  post(note,by,[['cwallet:'+u,-amt],[contra,amt]]);
+}
 if(!one('SELECT 1 FROM gl_tx')){db.exec('BEGIN');for(const a of q('SELECT u,balance FROM users WHERE balance<>0'))post('প্রারম্ভিক ব্যালেন্স: '+a.u,'system',[['wallet:'+a.u,-a.balance],['opening',a.balance]]);db.exec('COMMIT')}
 
 /* ---- ছবি ---- */
 function saveImg(data,priv){
-  if(!data)return null;const m=/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(String(data));need(m,'ছবিটা JPG বা PNG হতে হবে।');
-  const b=Buffer.from(m[2],'base64');need(b.length<=600000,'ছবিটা অনেক বড়।');
-  need(m[1]==='png'?b.subarray(0,4).toString('hex')==='89504e47':b[0]===0xff&&b[1]===0xd8,'ছবির ফাইল ঠিক নেই।');
+  if(!data)return null;const m=/^data:image\/(jpeg|png|gif);base64,([A-Za-z0-9+/=]+)$/.exec(String(data));need(m,'ছবিটা JPG, PNG বা GIF হতে হবে।');
+  const b=Buffer.from(m[2],'base64');need(b.length<=(m[1]==='gif'?1500000:600000),'ছবিটা অনেক বড়।');
+  need(m[1]==='gif'?b.subarray(0,4).toString()==='GIF8':m[1]==='png'?b.subarray(0,4).toString('hex')==='89504e47':b[0]===0xff&&b[1]===0xd8,'ছবির ফাইল ঠিক নেই।');
   return Number(run('INSERT INTO files(mime,data,private) VALUES(?,?,?)','image/'+m[1],b,priv?1:0).lastInsertRowid);
 }
 
@@ -141,10 +157,10 @@ const jobs=[];
 function target(o){
   if(o.kind==='service'){const v=one('SELECT * FROM services WHERE id=?',o.service),p=v&&v.provider&&one('SELECT * FROM providers WHERE id=? AND active=1',v.provider);
     return p?{pid:p.id,url:p.url,method:p.method,headers:p.headers,body:p.body,success:p.success,result:p.result,val:{num:o.num,amt:String(o.val),op:'',code:v.code,id:String(o.id)}}:null}
-  const s=settings();if(s.arOn!=='1'||!(o.kind==='recharge'||(o.kind==='pack'&&o.code)))return null;
-  return {pid:0,url:s.arUrl,method:s.arMethod,headers:s.arHeaders,body:s.arBody,success:s.arSuccess,result:'',val:{num:o.num,amt:String(o.amt),op:s['arOp_'+o.op],code:o.code,id:String(o.id)}}}
+  const s=settings();if(s.arOn!=='1'||!(o.kind==='recharge'||(o.kind==='pack'&&o.code))||o.postpaid&&!String(s.arUrl+s.arBody).includes('{type}'))return null;
+  return {pid:0,url:s.arUrl,method:s.arMethod,headers:s.arHeaders,body:s.arBody,success:s.arSuccess,result:'',val:{num:o.num,amt:String(o.amt),op:s['arOp_'+o.op],type:o.postpaid?'postpaid':'prepaid',code:o.code,id:String(o.id)}}}
 function autoSend(id){const o=one('SELECT * FROM orders WHERE id=?',id);if(o.status!=='ok'||o.api)return false;const t=target(o);if(!t)return false;
-  const fill=(x,enc)=>String(x||'').replace(/\{(num|amt|op|code|id)\}/g,(m,k)=>enc(t.val[k]));
+  const fill=(x,enc)=>String(x||'').replace(/\{(num|amt|op|code|id|type)\}/g,(m,k)=>enc(t.val[k]));
   const json=v=>JSON.stringify(v).slice(1,-1);
   let headers;try{headers={'Content-Type':'application/json',...JSON.parse(unseal(t.headers)||'{}')}}catch{run("UPDATE orders SET api='check', apinote='API-র গোপন তথ্য খোলা যায়নি (APP_SECRET দেখুন)', provider=? WHERE id=?",t.pid,id);return true}
   run("UPDATE orders SET api='sending', provider=? WHERE id=?",t.pid,id);
@@ -163,15 +179,30 @@ async function sendJob(j){let ok=false,note='',got='';
       run('UPDATE orders SET api=?, apinote=?, note=? WHERE id=?',ok?'sent':'check',nocode?'সফল, কিন্তু কোড পাওয়া যায়নি। হাতে লিখে সম্পন্ন করুন। '+note:note,got||o.note,o.id);
       if(ok&&!nocode){run("UPDATE orders SET status='done' WHERE id=?",o.id);complete(o,'auto');orderNotice(o,'done')}
       audit('auto',`অর্ডার #${o.id}: অটো ডেলিভারি ${ok?'সফল':'হাতে মিলিয়ে দেখুন'}`)}
-    db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');console.error(e)}}
+    db.exec('COMMIT');changed()}catch(e){db.exec('ROLLBACK');console.error(e)}}
 /* অর্ডার সম্পন্ন হলে কমিশন ও রেফারেল */
 function complete(o,by){
-  if(o.cut&&user(o.agent))money(o.agent,o.cut,`অর্ডার #${o.id} কমিশন`,by,'commission');
+  if(o.cut&&user(o.agent))earn(o.agent,o.cut,`অর্ডার #${o.id} কমিশন`,by,'commission');
+  if(o.cashback&&user(o.buyer))earn(o.buyer,o.cashback,`অর্ডার #${o.id} ক্যাশব্যাক`,by,'commission');
   if(o.cost)post(`অর্ডার #${o.id} কেনা দাম`,by,[['cost',o.cost],['supplier',-o.cost]]);
   const c=o.buyer&&user(o.buyer),s=settings();
   if(c?.role==='customer'&&c.ref&&!c.refpaid&&user(c.ref)){const a=Number(s.refBonus),b=Number(s.refNew);if(a||b){
-    if(a)money(c.ref,a,`রেফারেল বোনাস (${c.u})`,'system','referral');if(b)money(c.u,b,'রেফারেল বোনাস','system','referral');run('UPDATE users SET refpaid=1 WHERE u=?',c.u)}}
+    if(a)earn(c.ref,a,`রেফারেল বোনাস (${c.u})`,'system','referral');if(b)earn(c.u,b,'রেফারেল বোনাস','system','referral');run('UPDATE users SET refpaid=1 WHERE u=?',c.u)}}
 }
+
+/* অনুরোধ বাতিল (rollback) হলেও যা লিখে রাখতে হবে */
+const deferred=[];
+const alert_=(u,detail)=>deferred.push(()=>{if(!one('SELECT 1 FROM alerts WHERE u=? AND detail=? AND at>?',u,detail,Date.now()-36e5))run('INSERT INTO alerts(at,u,detail) VALUES(?,?,?)',Date.now(),u,detail)});
+/* ---- দুই ধাপে লগইন (TOTP, RFC 6238) ---- */
+const B32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const b32=buf=>{let bits=0,v=0,o='';for(const x of buf){v=(v<<8)|x;bits+=8;while(bits>=5){bits-=5;o+=B32[(v>>bits)&31]}v&=(1<<bits)-1}if(bits)o+=B32[(v<<(5-bits))&31];return o};
+const unb32=t=>{let bits=0,v=0;const o=[];for(const ch of t){v=(v<<5)|B32.indexOf(ch);bits+=5;if(bits>=8){bits-=8;o.push((v>>bits)&255);v&=(1<<bits)-1}}return Buffer.from(o)};
+function totpAt(secret,step){const m=Buffer.alloc(8);m.writeBigUInt64BE(BigInt(step));const h=crypto.createHmac('sha1',unb32(secret)).update(m).digest(),i=h[h.length-1]&15;return String((h.readUInt32BE(i)&0x7fffffff)%1e6).padStart(6,'0')}
+/* একই কোড দুবার চলে না */
+function useCode(a,code){code=String(code||'').replace(/\s/g,'').toLowerCase();const now=Math.floor(Date.now()/3e4);
+  if(/^\d{6}$/.test(code)){const sec=unseal(a.totp);for(const step of [now,now-1,now+1])if(step>a.totp_last&&totpAt(sec,step)===code){run('UPDATE users SET totp_last=? WHERE u=?',step,a.u);return true}return false}
+  const list=JSON.parse(a.backup||'[]'),h=sha(a.u+':'+code),i=list.indexOf(h);if(i<0)return false;list.splice(i,1);run('UPDATE users SET backup=? WHERE u=?',JSON.stringify(list),a.u);return true}
+if(process.env.RESET_OWNER_2FA==='1'){run("UPDATE users SET totp=NULL, totp_on=0, backup=NULL WHERE role='owner'");console.log('ওনারের দুই ধাপে লগইন বন্ধ করা হয়েছে। RESET_OWNER_2FA সরিয়ে ফেলুন।')}
 
 const hits=new Map();
 function limited(key,max,ms){const now=Date.now(),a=(hits.get(key)||[]).filter(t=>now-t<ms);a.push(now);hits.set(key,a);return a.length>max}
@@ -180,13 +211,16 @@ setInterval(()=>{hits.clear();run('DELETE FROM sessions WHERE exp<?',Date.now())
 const routes=[];
 /* who: null = সবাই, 'in' = লগইন লাগবে, সংখ্যা = স্টাফ স্তর, 'agent' */
 const on=(method,p,who,fn)=>routes.push({method,re:new RegExp('^/api/'+p+'$'),who,fn});
-const profile=a=>a&&{mustpw:a.mustpw,uid:a.uid,perms:permsOf(a),u:a.u,role:a.role,name:a.name,balance:a.balance,logo:a.logo,status:a.status,comm:a.role==='shop'?commOf(a).c:a.role==='agent'?(a.rate??Number(settings().agentRate)):0};
+const profile=a=>a&&{mustpw:a.mustpw,uid:a.uid,perms:permsOf(a),u:a.u,role:a.role,name:a.name,balance:a.balance,cwallet:a.cwallet,hasPin:!!a.pin,logo:a.logo,status:a.status,comm:a.role==='shop'?commOf(a).c:a.role==='agent'?(a.rate??Number(settings().agentRate)):0};
 
 const catalog=()=>{const services=q('SELECT s.id,s.cat,s.name,s.descr,s.price,s.minamt,s.maxamt,s.fee,s.field,s.comm,s.img FROM services s JOIN categories c ON c.id=s.cat WHERE s.active=1 AND c.active=1 ORDER BY s.name');
   return {services,cats:q('SELECT id,name,note FROM categories WHERE active=1 ORDER BY id').filter(c=>services.some(s=>s.cat===c.id))}};
+const strip=({code,buycost,hidden,...p})=>p;
 const audience=me=>!me?'guest':LVL[me.role]>=1?'staff':me.role;
 const adsFor=me=>q("SELECT id,company,title,descr,url,img FROM ads WHERE active=1 AND (start='' OR start<=?) AND (ends='' OR ends>=?) AND (target='all' OR target=?) ORDER BY sort,id DESC LIMIT 20",today(),today(),audience(me));
-on('GET','public',null,({me,query})=>{const dist=LVL[me?.role]>=1?null:district(query.get('district'));return {...catalog(),ads:adsFor(me),districts:DISTRICTS,settings:publicSettings(),packs:dist===null?priced(dist):priced(dist).map(({code,buycost,...p})=>p),offers:offers().filter(o=>o.live&&(dist===null||!o.district||o.district===dist)),banners:q('SELECT * FROM banners'),me:profile(me)||null}});
+on('GET','public',null,({me,query})=>{const dist=LVL[me?.role]>=1?null:district(query.get('district'));return {...catalog(),ads:adsFor(me),districts:DISTRICTS,settings:publicSettings(),divisions:DIVISIONS,packs:dist===null?priced(dist):priced(dist).map(strip),
+  areaPacks:q("SELECT DISTINCT district FROM packs WHERE district<>'' AND hidden=0").flatMap(r=>priced(DIVISIONS[r.district]?DIVISIONS[r.district][0]:r.district).filter(p=>p.district===r.district).map(strip)),
+  offers:offers().filter(o=>o.live&&(dist===null||inArea(o.district,dist))),banners:q('SELECT * FROM banners WHERE active=1 AND (until=0 OR until>?) ORDER BY id DESC',LVL[me?.role]>=1?0:Date.now()),allBanners:LVL[me?.role]>=1?q('SELECT * FROM banners ORDER BY id DESC'):[],me:profile(me)||null}});
 
 /* ---- অ্যাকাউন্ট ---- */
 function startSession(u,res,secure,remember){const t=crypto.randomBytes(32).toString('base64url');run('INSERT INTO sessions VALUES(?,?,?)',sha(t),u,Date.now()+(remember?30:1)*864e5);
@@ -206,43 +240,62 @@ function newShop(body,parent,creator){
   setUid(u,'shop');return {};
 }
 on('POST','apply',null,({body,ip})=>{need(!limited('a'+ip,3,36e5),'কিছুক্ষণ পরে চেষ্টা করুন।',429);return newShop(body,null)});
-on('POST','login',null,({body,ip,res,secure})=>{
+on('POST','login',null,({body,ip,res,secure,ua})=>{
   const u=String(body.u||'').toLowerCase(),pw=String(body.pw||'');
   need(!limited('l'+ip,30,9e5)&&!limited('l'+ip+u,6,9e5),'অনেকবার ভুল হয়েছে। ১৫ মিনিট পরে চেষ্টা করুন।',429);
-  const a=user(u);need(a&&pw.length<=200&&checkPw(pw,a.hash),'ইউজারনেম বা পাসওয়ার্ড ভুল।',401);need(!a.locked,'এই অ্যাকাউন্ট লক করা আছে।',403);
+  const a=user(u),device=String(ua||'').slice(0,150),note=ok=>deferred.push(()=>run('INSERT INTO login_log(at,u,ok,ip,device) VALUES(?,?,?,?,?)',Date.now(),a.u,ok,ip,device));
+  if(!(a&&pw.length<=200&&checkPw(pw,a.hash))){if(a){note(0);if(one('SELECT COUNT(*) n FROM login_log WHERE u=? AND ok=0 AND at>?',a.u,Date.now()-9e5).n>=4)alert_(a.u,'১৫ মিনিটে বারবার ভুল পাসওয়ার্ড')}need(false,'ইউজারনেম বা পাসওয়ার্ড ভুল।',401)}
+  need(!a.locked,'এই অ্যাকাউন্ট লক করা আছে।',403);
   need(a.status==='ok',a.status==='wait'?'আপনার আবেদন এখনো অনুমোদন হয়নি।':'আপনার আবেদন বাতিল হয়েছে।',403);
-  startSession(u,res,secure,!!body.remember);return {};
+  if(a.totp_on){if(!body.code)return {need2fa:true};if(!useCode(a,body.code)){note(0);alert_(a.u,'দুই ধাপের ভুল কোড');need(false,'৬ সংখ্যার কোড ভুল বা পুরনো।',401)}}
+  if(LVL[a.role]&&one('SELECT 1 FROM login_log WHERE u=? AND ok=1',a.u)&&!one('SELECT 1 FROM login_log WHERE u=? AND ok=1 AND ip=?',a.u,ip))alert_(a.u,'স্টাফ অ্যাকাউন্টে নতুন জায়গা থেকে লগইন: '+ip);
+  note(1);startSession(u,res,secure,!!body.remember);return {};
 });
 on('POST','logout','in',({sid,res})=>{run('DELETE FROM sessions WHERE t=?',sha(sid));res.setHeader('Set-Cookie','sid=; Path=/; Max-Age=0');return {}});
 on('POST','password','in',({body,me})=>{need(checkPw(String(body.old||''),me.hash),'পুরনো পাসওয়ার্ড ভুল।');run('UPDATE users SET hash=?, mustpw=0 WHERE u=?',hashPw(password(body.pw,LVL[me.role]?10:me.role==='customer'?6:8)),me.u);run('DELETE FROM sessions WHERE u=?',me.u);return {}});
+
+/* ---- লেনদেনের PIN ---- */
+const pinFails=new Map();
+function checkPin(me,pin){need(me.pin,'আগে লেনদেনের PIN সেট করুন।',403);const now=Date.now(),f=(pinFails.get(me.u)||[]).filter(t=>now-t<9e5);
+  need(f.length<5,'অনেকবার ভুল PIN। ১৫ মিনিট পরে চেষ্টা করুন।',429);
+  if(!(typeof pin==='string'&&/^\d{4,6}$/.test(pin)&&checkPw(pin,me.pin))){f.push(now);pinFails.set(me.u,f);if(f.length>=5)alert_(me.u,'বারবার ভুল PIN, ১৫ মিনিট বন্ধ');need(false,'PIN ভুল।',403)}pinFails.delete(me.u)}
+on('POST','pin','in',({body,me})=>{need(!LVL[me.role],'স্টাফ অ্যাকাউন্টে PIN লাগে না।');need(!limited('pw'+me.u,6,9e5),'কিছুক্ষণ পরে চেষ্টা করুন।',429);need(checkPw(String(body.pw||''),me.hash),'পাসওয়ার্ড ভুল।',403);
+  need(!me.mustpw,'আগে নিজের পাসওয়ার্ড বদলান।',403);const pin=String(body.pin||'');need(/^\d{4,6}$/.test(pin),'PIN ৪ থেকে ৬ সংখ্যার দিন।');need(!/^(\d)\1+$/.test(pin)&&!['1234','12345','123456'].includes(pin),'সহজ PIN দেবেন না।');
+  run('UPDATE users SET pin=? WHERE u=?',hashPw(pin),me.u);pinFails.delete(me.u);return {}});
+on('POST','wallet/move','in',({body,me})=>{need(!LVL[me.role],'ভুল অনুরোধ।');checkPin(me,body.pin);const amt=int(body.amt,1,1000000,'টাকার অঙ্ক দিন।');
+  earn(me.u,-amt,'মেইন ব্যালেন্সে নেওয়া',me.u,'transfer');money(me.u,amt,'কমিশন ওয়ালেট থেকে',me.u,'transfer');return {}});
 
 /* ---- পাসওয়ার্ড রিকভারি: স্টাফ ফোনে যাচাই করে নতুন পাসওয়ার্ড দেয় ---- */
 on('POST','recover',null,({body,ip})=>{need(!limited('p'+ip,3,36e5),'কিছুক্ষণ পরে চেষ্টা করুন।',429);const u=phone(body.u),a=user(u);
   if(a&&!LVL[a.role]&&!one('SELECT 1 FROM recover WHERE u=? AND done=0',u))run('INSERT INTO recover(u,at) VALUES(?,?)',u,Date.now());return {}});
 
 /* ---- অর্ডার ---- */
-const BILLS={electric:'বিদ্যুৎ বিল',gas:'গ্যাস বিল',dish:'ডিশ বিল'};
+const BILLS={electric:'বিদ্যুৎ বিল',gas:'গ্যাস বিল',water:'পানি বিল',dish:'ইন্টারনেট ও টিভি বিল',phone:'টেলিফোন বিল',other:'অন্যান্য বিল'};
 on('POST','orders',null,({body,ip,me})=>{
   need(me,'কিনতে হলে আগে লগইন করুন বা অ্যাকাউন্ট খুলুন।',401);need(me.role==='customer'||me.role==='shop','এই অ্যাকাউন্ট দিয়ে কেনা যায় না।',403);
   need(!limited('o'+(me?.u||ip),me?.role==='shop'?300:20,36e5),'অনেকবার অর্ডার হয়েছে। কিছুক্ষণ পরে চেষ্টা করুন।',429);
   let num,op='',label,amt,days=0,code='',buy=0,svc=null,val=0,kind=body.kind;const dist=district(body.district);
   if(kind==='pack'){num=phone(body.num);const p=priced(dist).find(p=>p.id===Number(body.pack));need(p,'এই প্যাকেজ আর নেই বা আপনার বেছে নেওয়া জেলার জন্য না।',404);({op,cost:amt,days,code}=p);buy=p.buycost||amt;label=p.name}
-  else if(kind==='recharge'){num=phone(body.num);op=body.op;need(OPS.includes(op),'অপারেটর বেছে নিন।');amt=int(body.amt,20,5000,'রিচার্জ ২০ থেকে ৫০০০ টাকার মধ্যে দিন।');need(body.loanok===true,'লোনের সতর্কবার্তায় টিক দিন।');label='ব্যালেন্স রিচার্জ'}
-  else if(kind==='bill'){need(settings().bills==='1','বিল সেবা এখন বন্ধ।');need(Object.hasOwn(BILLS,body.bill),'বিলের ধরন বেছে নিন।');num=str(body.num,40,'মিটার বা গ্রাহক নম্বর দিন।');amt=int(body.amt,20,50000,'টাকার অঙ্ক দিন।');label=BILLS[body.bill]}
+  else if(kind==='recharge'){num=phone(body.num);op=body.op;need(OPS.includes(op),'অপারেটর বেছে নিন।');amt=int(body.amt,20,5000,'রিচার্জ ২০ থেকে ৫০০০ টাকার মধ্যে দিন।');need(body.loanok===true,'লোনের সতর্কবার্তায় টিক দিন।');label=body.postpaid?'পোস্টপেইড রিচার্জ':'ব্যালেন্স রিচার্জ'}
+  else if(kind==='bill'){need(settings().bills==='1','বিল সেবা এখন বন্ধ।');need(Object.hasOwn(BILLS,body.bill),'বিলের ধরন বেছে নিন।');num=str(body.num,40,'মিটার বা গ্রাহক নম্বর দিন।');need(/^[A-Za-z0-9\/-]{4,40}$/.test(num),'গ্রাহক নম্বরে ইংরেজি অক্ষর ও সংখ্যা দিন (কমপক্ষে ৪টা)।');amt=int(body.amt,20,50000,'টাকার অঙ্ক দিন।');label=BILLS[body.bill]}
   else if(kind==='service'){svc=one('SELECT s.* FROM services s JOIN categories c ON c.id=s.cat WHERE s.id=? AND s.active=1 AND c.active=1',Number(body.service)||0);need(svc,'এই সার্ভিস এখন বন্ধ।',404);
     num=str(body.num,100,svc.field+' দিন।');val=svc.price||int(body.amt,svc.minamt,svc.maxamt,`টাকা ${svc.minamt} থেকে ${svc.maxamt} এর মধ্যে দিন।`);amt=val+svc.fee;label=svc.name;buy=svc.price?(svc.buycost||svc.price):val}
   else need(false,'ভুল অনুরোধ।');
   const wallet=!!body.wallet;need(!wallet||!me.mustpw,'ব্যালেন্স ব্যবহারের আগে প্রোফাইল থেকে নিজের পাসওয়ার্ড বদলান।',403);need(!wallet||me,'ব্যালেন্স দিয়ে কিনতে লগইন করুন।',401);need(me?.role!=='shop'||wallet,'দোকানের অর্ডার ব্যালেন্স থেকে হবে।');
   let paid=0,agent=null,cut=0;
+  if(wallet)checkPin(me,body.pin);
   if(wallet){paid=amt;if(me.role==='shop'&&kind==='pack'){const k=commOf(me);paid=Math.round(amt*(100-k.c)/100);if(k.agent){agent=k.agent.u;cut=Math.max(0,Math.round(amt*(k.arate-k.c)/100))}}
     if(me.role==='shop'&&svc){paid=amt-Math.round(val*svc.comm/100);const p=me.parent&&user(me.parent);if(p&&svc.acomm){agent=p.u;cut=Math.round(val*svc.acomm/100)}}}
   const token=crypto.randomBytes(18).toString('base64url');
+  if(one('SELECT COUNT(*) n FROM orders WHERE buyer=? AND at>?',me.u,Date.now()-6e5).n>=(me.role==='shop'?50:8))alert_(me.u,'১০ মিনিটে অস্বাভাবিক বেশি অর্ডার');
   const id=Number(run('INSERT INTO orders(token,buyer,num,kind,op,label,amt,paid,agent,cut,days,remind,status,at,paid_at,district,code,cost) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',token,me?.u??null,num,kind,op,label,amt,paid,agent,cut,days,body.remind?1:0,wallet?'ok':'wait',Date.now(),wallet?Date.now():null,dist,code,kind==='pack'||kind==='service'?buy:kind==='recharge'?Math.round(amt*Number(settings().rechargeCost)/100):amt).lastInsertRowid);
   if(svc)run('UPDATE orders SET service=?, val=? WHERE id=?',svc.id,val,id);
+  if(kind==='pack')run('UPDATE orders SET cashback=? WHERE id=?',one('SELECT cashback FROM packs WHERE id=?',+body.pack).cashback,id);
+  if(kind==='recharge'&&body.postpaid)run('UPDATE orders SET postpaid=1 WHERE id=?',id);
   if(wallet){money(me.u,-paid,`অর্ডার #${id}: ${label}`,me.u,'sales');telegram({id,num,label,amt,district:dist});autoSend(id)}
-  return {token};
+  return {token,id};
 });
-const pubOrder='id,num,label,amt,paid,status,at,kind,op,days,district';
+const pubOrder='id,num,label,amt,paid,status,at,kind,op,days,district,cashback';
 on('POST','track',null,({body,me})=>{const t=Array.isArray(body.tokens)?body.tokens.slice(0,30).map(String):[];
   const mine=me?q(`SELECT ${pubOrder},note FROM orders WHERE buyer=? ORDER BY id DESC LIMIT 100`,me.u):[];
   const extra=t.map(k=>one(`SELECT ${pubOrder} FROM orders WHERE token=?`,k)).filter(o=>o&&!mine.some(m=>m.id===o.id));
@@ -299,16 +352,22 @@ const isMember=a=>['agent','shop','customer'].includes(a.role);
 on('GET','tickets','in',({me})=>{const staff=!isMember(me);if(staff)allow(me,'support');
   const rows=staff?q("SELECT t.*,a.name,a.uid,a.role FROM tickets t LEFT JOIN users a ON a.u=t.u ORDER BY t.status='closed', t.updated DESC LIMIT 200")
     :q('SELECT * FROM tickets WHERE u=? ORDER BY updated DESC LIMIT 50',me.u);
-  return {tickets:rows.map(t=>({...t,msgs:q('SELECT at,by,staff,text FROM ticket_msgs WHERE tid=? ORDER BY id',t.id).map(m=>staff?m:{at:m.at,staff:m.staff,text:m.text})}))}});
-const addMsg=(tid,me,text)=>run('INSERT INTO ticket_msgs(tid,at,by,staff,text) VALUES(?,?,?,?,?)',tid,Date.now(),me.u,isMember(me)?0:1,text);
+  return {tickets:rows.map(t=>({...t,msgs:q('SELECT at,by,staff,text,file,ftype FROM ticket_msgs WHERE tid=? ORDER BY id',t.id).map(m=>staff?m:{at:m.at,staff:m.staff,text:m.text,file:m.file,ftype:m.ftype})}))}});
+function saveAttach(data,me,tid){
+  const m=/^data:(image\/jpeg|image\/png|video\/mp4);base64,([A-Za-z0-9+/=]+)$/.exec(String(data));need(m,'শুধু JPG, PNG ছবি বা MP4 ভিডিও দেওয়া যায়।');
+  const b=Buffer.from(m[2],'base64'),t=m[1];need(b.length<=(t==='video/mp4'?8e6:900000),t==='video/mp4'?'ভিডিও ৮ এমবির মধ্যে দিন।':'ছবিটা অনেক বড়।');
+  need(t==='video/mp4'?b.subarray(4,8).toString()==='ftyp':t==='image/png'?b.subarray(0,4).toString('hex')==='89504e47':b[0]===0xff&&b[1]===0xd8,'ফাইলটা ঠিক নেই।');
+  need(!limited('up'+me.u,isMember(me)?10:100,864e5),'আজ আর ফাইল পাঠানো যাবে না।',429);
+  return [Number(run('INSERT INTO files(mime,data,private,ticket) VALUES(?,?,1,?)',t,b,tid).lastInsertRowid),t]}
+const addMsg=(tid,me,text,data)=>{const [file,ftype]=data?saveAttach(data,me,tid):[null,null];run('INSERT INTO ticket_msgs(tid,at,by,staff,text,file,ftype) VALUES(?,?,?,?,?,?,?)',tid,Date.now(),me.u,isMember(me)?0:1,text,file,ftype)};
 on('POST','tickets','in',({body,me})=>{need(isMember(me),'এই অ্যাকাউন্ট দিয়ে টিকিট খোলা যায় না।',403);need(!limited('tk'+me.u,5,36e5),'কিছুক্ষণ পরে চেষ্টা করুন।',429);
-  const subject=str(body.subject,80,'বিষয় লিখুন।'),text=str(body.text,1000,'সমস্যাটা লিখুন।');
+  const subject=str(body.subject,80,'বিষয় লিখুন।'),text=body.file?String(body.text||'').trim().slice(0,1000):str(body.text,1000,'সমস্যাটা লিখুন।');
   const ord=body.ord?int(body.ord,1,1e12,'অর্ডার নম্বর ঠিক নেই।'):null;need(!ord||one('SELECT 1 FROM orders WHERE id=? AND buyer=?',ord,me.u),'এই নম্বরের অর্ডার আপনার না।');
-  const id=Number(run("INSERT INTO tickets(u,subject,ord,status,at,updated) VALUES(?,?,?,'open',?,?)",me.u,subject,ord,Date.now(),Date.now()).lastInsertRowid);addMsg(id,me,text);return {id}});
+  const id=Number(run("INSERT INTO tickets(u,subject,ord,status,at,updated) VALUES(?,?,?,'open',?,?)",me.u,subject,ord,Date.now(),Date.now()).lastInsertRowid);addMsg(id,me,text,body.file);return {id}});
 on('POST','tickets/(\\d+)','in',({body,me,m})=>{const staff=!isMember(me);if(staff)allow(me,'support');
   const t=one('SELECT * FROM tickets WHERE id=?',+m[1]);need(t&&(staff||t.u===me.u),'টিকিট পাওয়া যায়নি।',404);
-  const text=String(body.text||'').trim();need(text.length<=1000,'লেখা ১০০০ অক্ষরের মধ্যে রাখুন।');need(text||body.close,'কিছু লিখুন।');need(!limited('tm'+me.u,staff?300:30,36e5),'কিছুক্ষণ পরে চেষ্টা করুন।',429);
-  if(text){addMsg(t.id,me,text);if(staff)notify(t.u,'সাপোর্ট উত্তর দিয়েছে',`টিকিট #${t.id}: ${t.subject}`)}
+  const text=String(body.text||'').trim();need(text.length<=1000,'লেখা ১০০০ অক্ষরের মধ্যে রাখুন।');need(text||body.close||body.file,'কিছু লিখুন।');need(!limited('tm'+me.u,staff?300:30,36e5),'কিছুক্ষণ পরে চেষ্টা করুন।',429);
+  if(text||body.file){addMsg(t.id,me,text,body.file);if(staff)notify(t.u,'সাপোর্ট উত্তর দিয়েছে',`টিকিট #${t.id}: ${t.subject}`)}
   run('UPDATE tickets SET status=?, updated=? WHERE id=?',body.close?'closed':staff?'answered':'open',Date.now(),t.id);
   if(staff)audit(me.u,`টিকিট #${t.id}: ${body.close?'বন্ধ':'উত্তর'}`);return {}});
 
@@ -347,8 +406,26 @@ on('POST','topups','in',({body,me})=>{need(['customer','shop','agent'].includes(
 /* সাব অ্যাডমিন দিনে একটা সীমার বেশি টাকা দিতে বা অনুমোদন করতে পারে না */
 function spend(me,amt){if(me.role!=='sub')return;const max=Number(settings().subLimit),used=one('SELECT COALESCE(SUM(amt),0) s FROM staff_funds WHERE by=? AND day=?',me.u,today()).s;
   need(used+amt<=max,`আপনার আজকের সীমা ${max} টাকা, বাকি আছে ${Math.max(0,max-used)} টাকা।`,403);run('INSERT INTO staff_funds(by,day,amt) VALUES(?,?,?)',me.u,today(),amt)}
+/* ---- দুজনের অনুমোদন ---- */
+const bigLimit=()=>Number(settings().approveOver)||0;
+const approvers=except=>q("SELECT * FROM users WHERE locked=0 AND role IN ('owner','super','admin') AND u<>?",except).filter(a=>has(a,'funds'));
+function hold(me,kind,target,amt,data){need(!one("SELECT 1 FROM approvals WHERE kind=? AND target=? AND status='wait'",kind,target),'এটার অনুমোদন আগে থেকেই অপেক্ষায় আছে।',409);
+  run("INSERT INTO approvals(at,by,kind,target,amt,data,status) VALUES(?,?,?,?,?,?,'wait')",Date.now(),me.u,kind,target,amt,JSON.stringify(data));
+  alert_(me.u,`বড় লেনদেনের অনুমোদন চাওয়া হয়েছে: ${amt} টাকা`);audit(me.u,`অনুমোদন চেয়েছেন: ${amt} টাকা (${target})`);return {held:true}}
+function giveMoney(by,u,amt,cash){spend(by,amt);money(u,amt,(amt>0?'ব্যালেন্স দেওয়া হয়েছে':'ব্যালেন্স সংশোধন')+(cash?' (টাকা পেয়েছি)':' (টাকা ছাড়া)'),by.u,cash?'cash':'issued');notify(u,amt>0?'ব্যালেন্স পেয়েছেন':'ব্যালেন্স সংশোধন',`${amt} টাকা`)}
+function finishTopup(t,status,by){run('UPDATE topups SET status=?,by=? WHERE id=?',status,by.u,t.id);
+  if(status==='ok'){spend(by,t.amt);money(t.u,t.amt,`ব্যালেন্স যোগ (${t.method} ${t.trx})`,by.u,'cash')}
+  notify(t.u,status==='ok'?'ব্যালেন্স যোগ হয়েছে':'ব্যালেন্স অনুরোধ বাতিল',`${t.amt} টাকা, ট্রানজেকশন ${t.trx}`);audit(by.u,`টপ-আপ #${t.id}: ${status}`)}
 on('POST','topups/(\\d+)','funds',({body,me,m})=>{const t=one('SELECT * FROM topups WHERE id=?',+m[1]);need(t&&t.status==='wait','এটা আগেই শেষ হয়েছে।',409);need(['ok','bad'].includes(body.status),'ভুল অনুরোধ।');
-  run('UPDATE topups SET status=?,by=? WHERE id=?',body.status,me.u,t.id);if(body.status==='ok')spend(me,t.amt),money(t.u,t.amt,`ব্যালেন্স যোগ (${t.method} ${t.trx})`,me.u,'cash');notify(t.u,body.status==='ok'?'ব্যালেন্স যোগ হয়েছে':'ব্যালেন্স অনুরোধ বাতিল',`${t.amt} টাকা, ট্রানজেকশন ${t.trx}`);audit(me.u,`টপ-আপ #${t.id}: ${body.status}`);return {}});
+  if(body.status==='ok'&&bigLimit()&&t.amt>bigLimit())return hold(me,'topup',String(t.id),t.amt,{});
+  if(body.status==='bad')run("UPDATE approvals SET status='bad',decided_by=?,decided_at=? WHERE kind='topup' AND target=? AND status='wait'",me.u,Date.now(),String(t.id));
+  finishTopup(t,body.status,me);return {}});
+on('POST','approvals/(\\d+)','funds',({body,me,m})=>{const r=one('SELECT * FROM approvals WHERE id=?',+m[1]);need(r&&r.status==='wait','এটা আগেই শেষ হয়েছে।',409);need(['ok','bad'].includes(body.status),'ভুল অনুরোধ।');
+  if(!(r.by===me.u&&body.status==='bad')){need(r.by!==me.u,'নিজের অনুরোধ নিজে অনুমোদন করা যায় না।',403);need(LVL[me.role]>=3,'অনুমোদন দিতে পারেন শুধু অ্যাডমিন বা তার ওপরের পদ।',403)}
+  if(body.status==='ok'){const by=user(r.by);need(by&&!by.locked&&has(by,'funds'),'অনুরোধকারীর আর এই ক্ষমতা নেই।',409);
+    if(r.kind==='topup'){const t=one('SELECT * FROM topups WHERE id=?',+r.target);need(t&&t.status==='wait','টাকা জমার অনুরোধটা আর অপেক্ষায় নেই।',409);finishTopup(t,'ok',by)}
+    else giveMoney(by,r.target,r.amt,!!JSON.parse(r.data).cash)}
+  run('UPDATE approvals SET status=?,decided_by=?,decided_at=? WHERE id=?',body.status,me.u,Date.now(),r.id);audit(me.u,`অনুমোদন #${r.id}: ${body.status} (${r.amt} টাকা, চেয়েছেন ${r.by})`);return {}});
 
 /* ---- স্টাফ ---- */
 on('GET','admin','staff',({me})=>{const can=p=>has(me,p),wallet=['agent','shop','customer'];
@@ -357,6 +434,8 @@ on('GET','admin','staff',({me})=>{const can=p=>has(me,p),wallet=['agent','shop',
   return {offers:offers(),
   cats:can('packs')?q('SELECT * FROM categories ORDER BY id'):[],
   services:can('packs')?q('SELECT * FROM services ORDER BY cat,name'):[],
+  approvals:can('funds')?q("SELECT * FROM approvals ORDER BY status<>'wait', id DESC LIMIT 50"):[],
+  alerts:LVL[me.role]>=3?q('SELECT * FROM alerts ORDER BY seen, id DESC LIMIT 50'):[],
   ads:can('packs')?q('SELECT * FROM ads ORDER BY sort,id DESC'):[],
   sent:can('offers')?q("SELECT * FROM notes WHERE by<>'system' ORDER BY id DESC LIMIT 50"):[],
   providers:own?q('SELECT * FROM providers ORDER BY id').map(({headers,...p})=>({...p,hasHeaders:!!headers})):[],
@@ -371,7 +450,7 @@ on('GET','admin','staff',({me})=>{const can=p=>has(me,p),wallet=['agent','shop',
   stats:LVL[me.role]>=3||can('reports')?{
     agents:one("SELECT COUNT(*) n FROM users WHERE role='agent'").n,shops:one("SELECT COUNT(*) n FROM users WHERE role='shop' AND status='ok'").n,customers:one("SELECT COUNT(*) n FROM users WHERE role='customer'").n,
     today:one("SELECT COUNT(*) n, COALESCE(SUM(amt),0) s FROM orders WHERE status<>'bad' AND date(at/1000+21600,'unixepoch')=?",today()),
-    liability:one('SELECT COALESCE(SUM(balance),0) s FROM users').s}:null,
+    liability:one('SELECT COALESCE(SUM(balance+cwallet),0) s FROM users').s}:null,
   netlog:can('users')?q('SELECT * FROM net_log ORDER BY id DESC LIMIT 100'):[],
   secret:own?Object.fromEntries(Object.entries(settings()).filter(([k])=>isSecret(k)).map(([k,v])=>k==='tgToken'||k==='arHeaders'?[k+'Set',!!v]:[k,v])):null}});
 on('POST','search','support',({body})=>{const t=str(String(body.q??''),20,'আইডি বা মোবাইল নম্বর দিন।');
@@ -382,10 +461,12 @@ on('POST','packs','packs',({body,me})=>{
   const price=int(body.price,1,100000,'আসল দাম দিন।'),offer=int(body.offer||0,0,100000,'ছাড়ের দাম ভুল।');need(!offer||offer<price,'ছাড়ের দাম আসল দামের চেয়ে কম হতে হবে।');
   const hours=Number(body.hours)||0,old=body.id?one('SELECT * FROM packs WHERE id=?',+body.id):null;
   const d=[body.op,body.type,str(body.name,80,'নাম দিন।'),Math.min(10000,Math.max(0,Number(body.gb)||0)),int(body.min||0,0,100000,'মিনিট ভুল।'),int(body.days,1,3650,'মেয়াদ দিন।'),price,offer,
-    hours>0?Date.now()+hours*36e5:(body.noend?0:old?.until||0),ANIMS.includes(body.anim)?body.anim:'',saveImg(body.img)??old?.img??null,district(body.district),String(body.code||'').trim(),int(body.buycost||0,0,100000,'কেনা দাম ভুল।')];
+    hours>0?Date.now()+hours*36e5:(body.noend?0:old?.until||0),ANIMS.includes(body.anim)?body.anim:'',saveImg(body.img)??old?.img??null,area(body.district),String(body.code||'').trim(),int(body.buycost||0,0,100000,'কেনা দাম ভুল।')];
+  const tag=['','dhamaka','cashback','special'].includes(body.tag)?body.tag:'',cashback=int(body.cashback||0,0,10000,'ক্যাশব্যাক ভুল।');need(cashback<price/2,'ক্যাশব্যাক দামের অর্ধেকের কম হতে হবে।');
   need(/^[\w.-]{0,40}$/.test(d[12]),'API কোডে শুধু ইংরেজি অক্ষর, সংখ্যা, ডট বা ড্যাশ দিন।');
   if(old)run('UPDATE packs SET op=?,type=?,name=?,gb=?,min=?,days=?,price=?,offer=?,until=?,anim=?,img=?,district=?,code=?,buycost=? WHERE id=?',...d,old.id);
   else run('INSERT INTO packs(op,type,name,gb,min,days,price,offer,until,anim,img,district,code,buycost) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',...d);
+  run('UPDATE packs SET tag=?, cashback=?, hidden=? WHERE id=?',tag,cashback,body.hidden?1:0,old?old.id:one('SELECT MAX(id) i FROM packs').i);
   audit(me.u,`প্যাকেজ সেভ: ${d[2]}, ${price} টাকা`);return {}});
 on('DELETE','packs/(\\d+)','packs',({me,m})=>{const id=+m[1];run('DELETE FROM packs WHERE id=?',id);
   for(const o of offers())if(o.ids.includes(id)){const ids=o.ids.filter(i=>i!==id);run('UPDATE offers SET ids=?,active=? WHERE id=?',JSON.stringify(ids),ids.length?o.active:0,o.id)}
@@ -393,14 +474,15 @@ on('DELETE','packs/(\\d+)','packs',({me,m})=>{const id=+m[1];run('DELETE FROM pa
 on('POST','offers','offers',({body,me})=>{
   const name=str(body.name,60,'অফারের নাম দিন।'),pct=int(body.pct,1,50,'ছাড় ১ থেকে ৫০ এর মধ্যে দিন।'),op=body.op||'';need(!op||OPS.includes(op),'অপারেটর ভুল।');
   const ends=String(body.ends||''),ids=(Array.isArray(body.ids)?body.ids:[]).map(Number);need(!ends||(/^\d{4}-\d\d-\d\d$/.test(ends)&&ends>=today()),'শেষ তারিখ আজ বা পরের দিন দিন।');
-  const dist=district(body.district),packs=q('SELECT id,op,district FROM packs');need(ids.every(i=>packs.some(p=>p.id===i&&(!op||p.op===op)&&(!dist||!p.district||p.district===dist))),'বেছে নেওয়া সিম বা জেলার বাইরের প্যাকেজে টিক আছে।');
+  const dist=area(body.district),packs=q('SELECT id,op,district FROM packs');need(ids.every(i=>packs.some(p=>p.id===i&&(!op||p.op===op)&&(!dist||!p.district||p.district===dist||inArea(dist,p.district)||inArea(p.district,dist)))),'বেছে নেওয়া সিম বা জেলার বাইরের প্যাকেজে টিক আছে।');
   const old=body.id?one('SELECT * FROM offers WHERE id=?',+body.id):null;
   const d=[name,pct,op,ANIMS.includes(body.anim)?body.anim:'',ends,JSON.stringify(ids),body.active===false?0:1,saveImg(body.img)??old?.img??null,dist];
   if(old)run('UPDATE offers SET name=?,pct=?,op=?,anim=?,ends=?,ids=?,active=?,img=?,district=? WHERE id=?',...d,old.id);else run('INSERT INTO offers(name,pct,op,anim,ends,ids,active,img,district) VALUES(?,?,?,?,?,?,?,?,?)',...d);
   audit(me.u,`অফার সেভ: ${name}, ${pct}%`);return {}});
 on('DELETE','offers/(\\d+)','offers',({me,m})=>{run('DELETE FROM offers WHERE id=?',+m[1]);audit(me.u,'অফার মুছেছেন #'+m[1]);return {}});
 on('POST','banners','packs',({body,me})=>{const t=str(body.text,100,'ব্যানারের লেখা দিন।'),old=body.id?one('SELECT * FROM banners WHERE id=?',+body.id):null,img=saveImg(body.img)??old?.img??null,anim=ANIMS.includes(body.anim)?body.anim:'';
-  if(old)run('UPDATE banners SET text=?,img=?,anim=? WHERE id=?',t,img,anim,old.id);else run('INSERT INTO banners(text,img,anim) VALUES(?,?,?)',t,img,anim);audit(me.u,'ব্যানার সেভ: '+t);return {}});
+  const hours=Number(body.hours)||0,until=hours>0?Date.now()+hours*36e5:body.noend?0:old?.until||0,active=body.active===false?0:1;
+  if(old)run('UPDATE banners SET text=?,img=?,anim=?,until=?,active=? WHERE id=?',t,img,anim,until,active,old.id);else run('INSERT INTO banners(text,img,anim,until,active) VALUES(?,?,?,?,?)',t,img,anim,until,active);audit(me.u,'ব্যানার সেভ: '+t);return {}});
 on('DELETE','banners/(\\d+)','packs',({m})=>{run('DELETE FROM banners WHERE id=?',+m[1]);return {}});
 
 const below=(me,u)=>{const a=user(u);need(a,'অ্যাকাউন্ট নেই।',404);need(a.role!=='owner'&&(LVL[a.role]<LVL[me.role]),'এই ক্ষমতা আপনার নেই।',403);return a};
@@ -414,8 +496,12 @@ on('POST','users/(\\w+)','staff',({body,me,m})=>{const act=body.act;
   if(act==='lock'){run('UPDATE users SET locked=? WHERE u=?',body.locked?1:0,a.u);run('DELETE FROM sessions WHERE u=?',a.u)}
   else if(act==='status'){need(a.role==='shop'&&['ok','bad'].includes(body.status),'ভুল অনুরোধ।');run('UPDATE users SET status=? WHERE u=?',body.status,a.u);
     if(body.as==='agent'&&body.status==='ok'){need(a.status==='wait'&&!a.parent,'এই আবেদন এজেন্ট করা যায় না।');run("UPDATE users SET role='agent', uid=NULL WHERE u=?",a.u);setUid(a.u,'agent')}}
-  else if(act==='reset'){run('UPDATE users SET hash=? WHERE u=?',hashPw(password(body.pw,LVL[a.role]?10:8)),a.u);run('DELETE FROM sessions WHERE u=?',a.u);run('UPDATE recover SET done=1 WHERE u=?',a.u)}
-  else if(act==='money'){need(['agent','shop','customer'].includes(a.role),'এই অ্যাকাউন্টে ব্যালেন্স রাখা হয় না।');const amt=int(body.amt,me.role==='owner'?-1000000:1,100000,'টাকার অঙ্ক ঠিক নেই।');need(amt!==0,'টাকার অঙ্ক দিন।');spend(me,amt);const cash=body.source==='cash';money(a.u,amt,(amt>0?'ব্যালেন্স দেওয়া হয়েছে':'ব্যালেন্স সংশোধন')+(cash?' (টাকা পেয়েছি)':' (টাকা ছাড়া)'),me.u,cash?'cash':'issued');notify(a.u,amt>0?'ব্যালেন্স পেয়েছেন':'ব্যালেন্স সংশোধন',`${amt} টাকা`)}
+  else if(act==='reset'){run('UPDATE users SET hash=?, pin=NULL, totp=NULL, totp_on=0, backup=NULL WHERE u=?',hashPw(password(body.pw,LVL[a.role]?10:8)),a.u);run('DELETE FROM sessions WHERE u=?',a.u);run('UPDATE recover SET done=1 WHERE u=?',a.u)}
+  else if(act==='money'){need(['agent','shop','customer'].includes(a.role),'এই অ্যাকাউন্টে ব্যালেন্স রাখা হয় না।');const amt=int(body.amt,me.role==='owner'?-1000000:1,100000,'টাকার অঙ্ক ঠিক নেই।');need(amt!==0,'টাকার অঙ্ক দিন।');const cash=body.source==='cash';
+    /* ভাগ করে দিয়ে সীমা এড়ানো ঠেকাতে আজকের মোট ধরা হয় */
+    const today_=one('SELECT COALESCE(SUM(ABS(amt)),0) s FROM ledger WHERE u=? AND by=? AND at>=?',a.u,me.u,Date.parse(today()+'T00:00:00+06:00')).s;
+    if(bigLimit()&&Math.abs(amt)+today_>bigLimit())return hold(me,'money',a.u,amt,{cash});
+    giveMoney(me,a.u,amt,cash)}
   else if(act==='rate'){need(me.role==='owner','কমিশন শুধু ওনার বদলাতে পারেন।',403);need(['agent','shop'].includes(a.role),'ভুল অনুরোধ।');const r=Number(body.rate);need(r>=0&&r<=20,'কমিশন ০ থেকে ২০% এর মধ্যে দিন।');run('UPDATE users SET rate=? WHERE u=?',r,a.u)}
   else if(act==='parent'){need(LVL[me.role]>=4,'নেটওয়ার্ক বদলাতে পারেন শুধু ওনার বা সুপার অ্যাডমিন।',403);need(['shop','customer'].includes(a.role),'এটা সরানো যায় না।');
     const want=a.role==='shop'?'agent':'shop';let p=null;if(String(body.parent||'').trim()){const x=one('SELECT u FROM users WHERE role=? AND uid=?',want,int(body.parent,1,1e9,'আইডি ঠিক নেই।'));need(x,'এই আইডিতে '+(want==='agent'?'কোনো এজেন্ট নেই।':'কোনো দোকান নেই।'));p=x.u}
@@ -425,7 +511,7 @@ on('POST','users/(\\w+)','staff',({body,me,m})=>{const act=body.act;
     const next=PERMS.filter(p=>has(me,p)?want.includes(p):has(a,p));run('UPDATE users SET perms=? WHERE u=?',JSON.stringify(next),a.u)}
   else need(false,'ভুল অনুরোধ।');
   audit(me.u,`${a.u}: ${act}${act==='money'?' '+body.amt:''}`);return {}});
-on('DELETE','users/(\\w+)','users',({me,m})=>{const a=below(me,m[1]);need(!a.balance,'ব্যালেন্স থাকা অ্যাকাউন্ট মোছা যায় না। লক করুন।');
+on('DELETE','users/(\\w+)','users',({me,m})=>{const a=below(me,m[1]);need(!a.balance&&!a.cwallet,'ব্যালেন্স থাকা অ্যাকাউন্ট মোছা যায় না। লক করুন।');
   run('DELETE FROM users WHERE u=?',a.u);run('DELETE FROM sessions WHERE u=?',a.u);for(const c of q('SELECT u FROM users WHERE parent=?',a.u))run('INSERT INTO net_log(at,u,old,new,by) VALUES(?,?,?,NULL,?)',Date.now(),c.u,a.u,me.u);run('UPDATE users SET parent=NULL WHERE parent=?',a.u);audit(me.u,'অ্যাকাউন্ট মুছেছেন: '+a.u);return {}});
 on('POST','settings','owner',({body,me})=>{
   const s=body,out={company:str(s.company,60,'নাম দিন।'),color:/^#[0-9a-f]{6}$/i.test(s.color)?s.color:need(false,'রঙ ভুল।'),paynote:String(s.paynote||'').slice(0,300),bills:s.bills?'1':'',
@@ -435,7 +521,10 @@ on('POST','settings','owner',({body,me})=>{
   out.helpline=String(s.helpline||'').trim().slice(0,30);out.subLimit=String(int(s.subLimit??5000,0,1000000,'সাব অ্যাডমিনের সীমা ভুল।'));
   for(const k of PAYS){out[k]=String(s[k]||'').trim();need(!out[k]||isPhone(out[k]),'পেমেন্ট নম্বর ঠিক নেই।')}
   for(const k of ['shopComm','agentRate']){const n=Number(s[k]);need(n>=0&&n<=20,'কমিশন ০ থেকে ২০% এর মধ্যে দিন।');out[k]=String(n)}
-  for(const k of ['loginimg','logo','logo_gp','logo_robi','logo_bl','logo_at']){const id=saveImg(s[k]);if(id)out[k]=String(id)}
+  for(const k of ['loginimg','suppicon','logo','logo_gp','logo_robi','logo_bl','logo_at','logo_tt']){const id=saveImg(s[k]);if(id)out[k]=String(id)}
+  for(const k of ['th_bg','th_surface','th_accent','th_accent2','th_text','th_glow'])if(s[k]!==undefined){need(/^#[0-9a-f]{6}$/i.test(s[k]),'রঙ ভুল।');out[k]=s[k]}
+  if(s.suppiconOff)out.suppicon='';
+  if(s.approveOver!==undefined){out.approveOver=String(int(s.approveOver||0,0,10000000,'অনুমোদনের সীমা ভুল।'));need(out.approveOver==='0'||approvers('').length>=2,'দুজনের অনুমোদন চালু করতে আগে টাকা লেনদেনের অনুমতিসহ অন্তত একজন অ্যাডমিন যোগ করুন।')}
   out.arOn=s.arOn?'1':'';out.arMethod=s.arMethod==='GET'?'GET':'POST';
   for(const [k,max] of [['arUrl',500],['arHeaders',1000],['arBody',2000],['arSuccess',100],...OPS.map(o=>['arOp_'+o,20])]){out[k]=String(s[k]||'').trim();need(out[k].length<=max,'API-এর কোনো ঘরের লেখা বেশি বড়।')}
   if(out.arHeaders)headerJson(out.arHeaders);
@@ -444,6 +533,8 @@ on('POST','settings','owner',({body,me})=>{
   if(out.arOn){need(apiUrl(out.arUrl),'API ঠিকানা https:// দিয়ে শুরু হতে হবে।');need(out.arSuccess,'সফল হলে উত্তরে যে লেখা থাকে সেটা দিন।')}
   for(const [k,v] of Object.entries(out))run('INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v',k,v);audit(me.u,'সেটিংস বদলেছেন');return {}});
 
+on('POST','settings/theme-reset','owner',({me})=>{run("DELETE FROM settings WHERE k LIKE 'th\\_%' ESCAPE '\\'");audit(me.u,'থিম ডিফল্টে ফিরিয়েছেন');return {}});
+
 /* ---- এজেন্ট ---- */
 const myShop=(me,u)=>{const s=user(u);need(s&&s.role==='shop'&&s.parent===me.u,'এই দোকান আপনার না।',403);return s};
 on('GET','agent','agent',({me})=>({shops:q("SELECT uid,u,name,status,locked,balance,rate,(SELECT COUNT(*) FROM users c WHERE c.parent=users.u) customers FROM users WHERE parent=?",me.u).map(s=>({...s,comm:commOf(user(s.u)).c})),
@@ -451,7 +542,7 @@ on('GET','agent','agent',({me})=>({shops:q("SELECT uid,u,name,status,locked,bala
 on('POST','agent/shops','agent',({body,me})=>newShop(body,me.u,me.u));
 on('POST','agent/shops/(\\d+)','agent',({body,me,m})=>{const s=myShop(me,m[1]);need(s.status==='ok'&&!s.locked,'দোকানটা চালু নেই।');
   const max=me.rate??Number(settings().agentRate),rate=Number(body.rate);need(rate>=0&&rate<=max,`কমিশন ০ থেকে ${max}% এর মধ্যে রাখুন।`);run('UPDATE users SET rate=? WHERE u=?',rate,s.u);
-  const amt=int(body.amt||0,0,100000,'টাকার অঙ্ক ঠিক নেই।');if(amt){money(me.u,-amt,'দোকানকে দিয়েছেন: '+s.name,me.u,'transfer');money(s.u,amt,'এজেন্ট থেকে ব্যালেন্স',me.u,'transfer');notify(s.u,'ব্যালেন্স পেয়েছেন',`এজেন্ট থেকে ${amt} টাকা`)}return {}});
+  const amt=int(body.amt||0,0,100000,'টাকার অঙ্ক ঠিক নেই।');if(amt){checkPin(me,body.pin);money(me.u,-amt,'দোকানকে দিয়েছেন: '+s.name,me.u,'transfer');money(s.u,amt,'এজেন্ট থেকে ব্যালেন্স',me.u,'transfer');notify(s.u,'ব্যালেন্স পেয়েছেন',`এজেন্ট থেকে ${amt} টাকা`)}return {}});
 
 /* ---- দোকানের গ্রাহক: দোকান শুধু নিজেরগুলো দেখে ---- */
 const onlyShop=me=>need(me.role==='shop','এই ক্ষমতা আপনার নেই।',403);
@@ -466,11 +557,11 @@ on('GET','finance','reports',({query})=>{const p=query.get('period'),d=today();
   const from=p==='today'?Date.parse(d+'T00:00:00+06:00'):p==='month'?Date.parse(d.slice(0,8)+'01T00:00:00+06:00'):0;
   const t=Object.fromEntries(q('SELECT g.account a, SUM(g.amt) s FROM gl g JOIN gl_tx x ON x.id=g.tx WHERE x.at>=? GROUP BY g.account',from).map(r=>[r.a,r.s]));
   const v=a=>t[a]||0,sales=-v('sales'),cost=v('cost'),commission=v('commission'),referral=v('referral'),expense=v('expense');
-  const liability=-one("SELECT COALESCE(SUM(amt),0) s FROM gl WHERE account LIKE 'wallet:%'").s;
+  const liability=-one("SELECT COALESCE(SUM(amt),0) s FROM gl WHERE account LIKE 'wallet:%' OR account LIKE 'cwallet:%'").s;
   const paidOut=one("SELECT COALESCE(SUM(g.amt),0) s FROM gl g JOIN gl_tx x ON x.id=g.tx WHERE g.account='cash' AND x.at>=? AND EXISTS(SELECT 1 FROM gl e WHERE e.tx=g.tx AND e.account IN ('expense','supplier'))",from).s;
   return {received:v('cash')-paidOut,
     issued:v('issued'),sales,cost,commission,referral,expense,profit:sales-cost-commission-referral-expense,liability,
-    balanced:one('SELECT COALESCE(SUM(amt),0) s FROM gl').s===0&&liability===one('SELECT COALESCE(SUM(balance),0) s FROM users').s,
+    balanced:one('SELECT COALESCE(SUM(amt),0) s FROM gl').s===0&&liability===one('SELECT COALESCE(SUM(balance+cwallet),0) s FROM users').s,
     entries:q("SELECT x.id,x.at,x.note,x.by,x.reverses,(SELECT id FROM gl_tx y WHERE y.reverses=x.id) reversed,(SELECT SUM(amt) FROM gl WHERE tx=x.id AND amt>0) amt,EXISTS(SELECT 1 FROM gl e WHERE e.tx=x.id AND e.account IN ('expense','supplier') AND e.amt>0) manual FROM gl_tx x WHERE x.at>=? ORDER BY x.id DESC LIMIT 100",from)}});
 on('POST','finance','reports',({body,me})=>{need(LVL[me.role]>=4,'খরচ লিখতে পারেন শুধু ওনার বা সুপার অ্যাডমিন।',403);
   if(body.reverse){const x=one('SELECT * FROM gl_tx WHERE id=?',+body.reverse);need(x&&x.note.startsWith('হাতে লেখা'),'এটা উল্টানো যায় না।');need(!one('SELECT 1 FROM gl_tx WHERE reverses=?',x.id),'আগেই উল্টানো হয়েছে।');
@@ -479,6 +570,60 @@ on('POST','finance','reports',({body,me})=>{need(LVL[me.role]>=4,'খরচ ল�
     post(`হাতে লেখা ${body.kind==='expense'?'খরচ':'প্রোভাইডারে জমা'}: ${str(body.note,100,'বিবরণ দিন।')}`,me.u,[[body.kind,amt],['cash',-amt]])}
   audit(me.u,'হিসাবের এন্ট্রি');return {}});
 
+/* ---- নিজের নিরাপত্তা ---- */
+on('GET','security','in',({me,sid})=>({twofa:!!me.totp_on,backupLeft:JSON.parse(me.backup||'[]').length,sessions:one('SELECT COUNT(*) n FROM sessions WHERE u=? AND exp>?',me.u,Date.now()).n,
+  logins:q('SELECT at,ok,ip,device FROM login_log WHERE u=? ORDER BY id DESC LIMIT 20',me.u)}));
+on('POST','logout-all','in',({me,res})=>{run('DELETE FROM sessions WHERE u=?',me.u);res.setHeader('Set-Cookie','sid=; Path=/; Max-Age=0');return {}});
+const staffPw=(me,body)=>{need(LVL[me.role]>=1,'শুধু স্টাফ অ্যাকাউন্টের জন্য।',403);need(!limited('2f'+me.u,8,9e5),'কিছুক্ষণ পরে চেষ্টা করুন।',429);need(checkPw(String(body.pw||''),me.hash),'পাসওয়ার্ড ভুল।',403)};
+on('POST','2fa/start','in',({body,me})=>{staffPw(me,body);need(!me.totp_on,'আগে থেকেই চালু আছে।');const secret=b32(crypto.randomBytes(20));run('UPDATE users SET totp=? WHERE u=?',seal(secret),me.u);
+  return {secret,uri:`otpauth://totp/${encodeURIComponent('Nagorik:'+me.u)}?secret=${secret}&issuer=Nagorik`}});
+on('POST','2fa/enable','in',({body,me,sid})=>{need(LVL[me.role]>=1&&me.totp&&!me.totp_on,'আগে শুরু করুন।');need(!limited('2f'+me.u,8,9e5),'কিছুক্ষণ পরে চেষ্টা করুন।',429);
+  need(/^\d{6}$/.test(String(body.code||''))&&useCode(me,body.code),'কোড মেলেনি। ফোনের সময় ঠিক আছে কি না দেখুন।',403);
+  const codes=Array.from({length:8},()=>crypto.randomBytes(5).toString('hex'));run('UPDATE users SET totp_on=1, backup=? WHERE u=?',JSON.stringify(codes.map(c=>sha(me.u+':'+c))),me.u);
+  run('DELETE FROM sessions WHERE u=? AND t<>?',me.u,sha(sid));audit(me.u,'দুই ধাপে লগইন চালু করেছেন');return {codes}});
+on('POST','2fa/disable','in',({body,me})=>{staffPw(me,body);need(me.totp_on&&useCode(me,body.code),'৬ সংখ্যার কোড বা ব্যাকআপ কোড ভুল।',403);run('UPDATE users SET totp=NULL, totp_on=0, backup=NULL WHERE u=?',me.u);audit(me.u,'দুই ধাপে লগইন বন্ধ করেছেন');return {}});
+on('POST','alerts/seen','staff',({me})=>{need(LVL[me.role]>=3,'এই ক্ষমতা আপনার নেই।',403);run('UPDATE alerts SET seen=1');return {}});
+
+/* ---- রিপোর্ট ---- */
+const dayStart=(d,f)=>/^\d{4}-\d\d-\d\d$/.test(d||'')?Date.parse(d+'T00:00:00+06:00'):f;
+function report(query){
+  const from=dayStart(query.get('from'),0),to=dayStart(query.get('to'),Date.now())+864e5,op=query.get('op')||'',status=query.get('status')||'',who=(query.get('who')||'').trim();
+  const where=['o.at>=?','o.at<?'],args=[from,to];
+  if(OPS.includes(op)){where.push('o.op=?');args.push(op)}
+  if(['wait','ok','done','bad'].includes(status)){where.push('o.status=?');args.push(status)}
+  /* এজেন্ট বা দোকানের আইডি বা নম্বর: তার নিজের আর তার অধীনের অর্ডার */
+  if(who){const a=one("SELECT u FROM users WHERE role IN ('agent','shop') AND (u=? OR CAST(uid AS TEXT)=?)",who,who);need(a,'এই আইডি বা নম্বরের এজেন্ট বা দোকান নেই।',404);
+    where.push('(o.buyer=? OR o.agent=? OR u.parent=? OR u.parent IN (SELECT u FROM users WHERE parent=?))');args.push(a.u,a.u,a.u,a.u)}
+  const rows=q(`SELECT o.id,o.at,o.num,o.kind,o.op,o.label,o.amt,o.paid,o.status,o.cut,o.cashback,o.cost,o.buyer,u.name FROM orders o LEFT JOIN users u ON u.u=o.buyer WHERE ${where.join(' AND ')} ORDER BY o.id DESC LIMIT 20000`,...args);
+  const done=rows.filter(r=>r.status==='done'),sum=k=>done.reduce((n,r)=>n+(r[k]||0),0),sales=done.reduce((n,r)=>n+(r.paid||r.amt),0);
+  const g=Object.fromEntries(q('SELECT g.account a, SUM(g.amt) s FROM gl g JOIN gl_tx x ON x.id=g.tx WHERE x.at>=? AND x.at<? GROUP BY g.account',from,to).map(r=>[r.a,r.s])),v=a=>g[a]||0;
+  return {rows,total:{count:rows.length,done:done.length,sales,cost:sum('cost'),commission:sum('cut'),cashback:sum('cashback'),profit:sales-sum('cost')-sum('cut')-sum('cashback')},
+    company:{sales:-v('sales'),cost:v('cost'),commission:v('commission'),referral:v('referral'),expense:v('expense'),profit:-v('sales')-v('cost')-v('commission')-v('referral')-v('expense')}}}
+const STATUS_BN={wait:'পেন্ডিং',ok:'পরিশোধিত',done:'সম্পন্ন',bad:'বাতিল'};
+function sheets(r){
+  const orders=[['অর্ডার','তারিখ','নম্বর','অপারেটর','বিবরণ','দাম','পরিশোধ','অবস্থা','এজেন্ট কমিশন','ক্যাশব্যাক','কেনা দাম','ক্রেতার নম্বর','ক্রেতার নাম'],
+    ...r.rows.map(o=>[o.id,new Date(o.at+6*36e5).toISOString().slice(0,16).replace('T',' '),o.num,o.op.toUpperCase(),o.label,o.amt,o.paid,STATUS_BN[o.status],o.cut,o.cashback,o.cost,o.buyer||'',o.name||''])];
+  const t=r.total,c=r.company;
+  return {orders,summary:[['বাছাই করা অর্ডার',''],['মোট অর্ডার',t.count],['সম্পন্ন',t.done],['বিক্রি',t.sales],['কেনা দাম',t.cost],['এজেন্ট কমিশন',t.commission],['ক্যাশব্যাক',t.cashback],['লাভ',t.profit],['',''],['পুরো কোম্পানির হিসাবের খাতা (এই তারিখে)',''],['বিক্রি',c.sales],['কেনা দাম',c.cost],['কমিশন ও ক্যাশব্যাক',c.commission],['রেফারেল',c.referral],['খরচ',c.expense],['আসল লাভ',c.profit]]}}
+/* লেখা যেন স্প্রেডশিটে সূত্র হয়ে না চলে */
+const csv=rows=>'\ufeff'+rows.map(r=>r.map(x=>{let t=String(x??'');if(typeof x==='string'&&/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'}).join(',')).join('\r\n');
+function zip(files){const parts=[],dir=[];let off=0;
+  for(const [name,text] of files){const n=Buffer.from(name),d=Buffer.from(text),crc=zlib.crc32(d),h=Buffer.alloc(30),c=Buffer.alloc(46);
+    h.writeUInt32LE(0x04034b50,0);h.writeUInt16LE(20,4);h.writeUInt16LE(0x800,6);h.writeUInt16LE(33,12);h.writeUInt32LE(crc,14);h.writeUInt32LE(d.length,18);h.writeUInt32LE(d.length,22);h.writeUInt16LE(n.length,26);
+    c.writeUInt32LE(0x02014b50,0);c.writeUInt16LE(20,4);c.writeUInt16LE(20,6);c.writeUInt16LE(0x800,8);c.writeUInt16LE(33,14);c.writeUInt32LE(crc,16);c.writeUInt32LE(d.length,20);c.writeUInt32LE(d.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(off,42);
+    parts.push(h,n,d);dir.push(c,n);off+=30+n.length+d.length}
+  const cd=Buffer.concat(dir),e=Buffer.alloc(22);e.writeUInt32LE(0x06054b50,0);e.writeUInt16LE(files.length,8);e.writeUInt16LE(files.length,10);e.writeUInt32LE(cd.length,12);e.writeUInt32LE(off,16);return Buffer.concat([...parts,cd,e])}
+function xlsx(tabs){const x=t=>String(t).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',NS='http://schemas.openxmlformats.org',SM=NS+'/spreadsheetml/2006/main',OR=NS+'/officeDocument/2006/relationships';
+  const sheet=rows=>H+`<worksheet xmlns="${SM}"><sheetData>${rows.map(r=>'<row>'+r.map(v=>typeof v==='number'?`<c><v>${v}</v></c>`:`<c t="inlineStr"><is><t xml:space="preserve">${x(v??'')}</t></is></c>`).join('')+'</row>').join('')}</sheetData></worksheet>`;
+  return zip([['[Content_Types].xml',H+`<Types xmlns="${NS}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${tabs.map((t,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels',H+`<Relationships xmlns="${NS}/package/2006/relationships"><Relationship Id="rId1" Type="${OR}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml',H+`<workbook xmlns="${SM}" xmlns:r="${OR}"><sheets>${tabs.map((t,i)=>`<sheet name="${x(t[0])}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels',H+`<Relationships xmlns="${NS}/package/2006/relationships">${tabs.map((t,i)=>`<Relationship Id="rId${i+1}" Type="${OR}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}</Relationships>`],
+    ...tabs.map((t,i)=>[`xl/worksheets/sheet${i+1}.xml`,sheet(t[1])])])}
+on('GET','report','reports',({query})=>report(query));
+on('GET','audit','reports',({query})=>{const t='%'+String(query.get('q')||'').slice(0,50)+'%',from=dayStart(query.get('from'),0),to=dayStart(query.get('to'),Date.now())+864e5;
+  return {log:q('SELECT at,by,what FROM log WHERE at>=? AND at<? AND (by LIKE ? OR what LIKE ?) ORDER BY id DESC LIMIT 200',from,to,t,t)}});
+
 /* ---- সার্ভার ---- */
 const FILES={'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/style.css':['style.css','text/css']};
 /* public ফোল্ডারে খোঁজে; আপলোডের সময় ফোল্ডার ভেঙে গেলে server.js-এর পাশ থেকেও নেয় */
@@ -486,9 +631,15 @@ const findPage=f=>[path.join(__dirname,'public',f),path.join(__dirname,f)].find(
 for(const [f] of Object.values(FILES))if(!findPage(f))console.error('ফাইল পাওয়া যায়নি: public/'+f+' আপলোড করুন।');
 async function readJson(req,max){let n=0;const c=[];for await(const d of req){n+=d.length;need(n<=max,'ছবি বা তথ্য অনেক বড়।',413);c.push(d)}
   let v;try{v=JSON.parse(Buffer.concat(c).toString()||'{}')}catch{need(false,'ভুল অনুরোধ।')}need(v&&typeof v==='object','ভুল অনুরোধ।');return v}
+const clientIp=req=>(process.env.TRUST_PROXY==='1'&&String(req.headers['x-forwarded-for']||'').split(',').pop().trim())||req.socket.remoteAddress;
+/* লাইভ সিঙ্ক: কিছু বদলালে খোলা অ্যাপগুলোকে শুধু "বদলেছে" জানানো হয়, কোনো তথ্য যায় না */
+const live=new Set(),QUIET=/^\/api\/(track|search|login|logout|ads\/view|ads\/\d+\/click|notes\/seen|recover|pin|logout-all|2fa\/\w+)$/;
+let pending=null;
+function changed(){if(!pending)pending=setTimeout(()=>{pending=null;for(const c of live)c.res.write('data: change\n\n')},400)}
+setInterval(()=>{for(const c of live)c.res.write(': ping\n\n')},25000).unref();
 http.createServer(async(req,res)=>{
-  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','same-origin');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'self'");
+  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','same-origin');if(process.env.INSECURE_COOKIE!=='1')res.setHeader('Strict-Transport-Security','max-age=15552000');
+  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; form-action 'self'");
   const send=(c,o)=>{res.writeHead(c,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(o))};
   try{
     const url=req.url.split('?')[0];
@@ -496,19 +647,26 @@ http.createServer(async(req,res)=>{
     const sid=/(?:^|; )sid=([\w-]+)/.exec(req.headers.cookie||'')?.[1];
     const session=()=>sid?one("SELECT users.* FROM sessions JOIN users USING(u) WHERE t=? AND exp>? AND locked=0 AND status='ok'",sha(sid),Date.now()):undefined;
     let m=/^\/files\/(\d+)$/.exec(url);
-    if(req.method==='GET'&&m){const f=one('SELECT * FROM files WHERE id=?',+m[1]);need(f&&(!f.private||has(session(),'users')),'পাওয়া যায়নি।',404);
+    if(req.method==='GET'&&m){const f=one('SELECT * FROM files WHERE id=?',+m[1]);let ok=f&&!f.private;if(f&&f.private){const a=session();ok=f.ticket?!!a&&(has(a,'support')||one('SELECT u FROM tickets WHERE id=?',f.ticket)?.u===a.u):has(a,'users')}need(ok,'পাওয়া যায়নি।',404);
+      const rg=f.mime==='video/mp4'&&/^bytes=(\d*)-(\d*)$/.exec(req.headers.range||'');
+      if(rg){const all=Buffer.from(f.data),from=rg[1]?+rg[1]:0,to=Math.min(all.length-1,rg[2]?+rg[2]:all.length-1);if(from<=to){res.writeHead(206,{'Content-Type':f.mime,'Accept-Ranges':'bytes','Content-Range':`bytes ${from}-${to}/${all.length}`,'Cache-Control':'no-store'});return res.end(all.subarray(from,to+1))}}
       res.writeHead(200,{'Content-Type':f.mime,'Cache-Control':f.private?'no-store':'public, max-age=86400'});return res.end(Buffer.from(f.data))}
+    if(req.method==='GET'&&url==='/api/events'){const ip=clientIp(req);need(live.size<1000&&[...live].filter(c=>c.ip===ip).length<20,'অনেক বেশি সংযোগ।',429);
+      res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store','X-Accel-Buffering':'no'});res.write('retry: 5000\n\n');const c={res,ip};live.add(c);req.on('close',()=>live.delete(c));return}
+    if(req.method==='GET'&&(url==='/api/report.csv'||url==='/api/report.xlsx')){const a=session();need(a&&has(a,'reports'),'এই ক্ষমতা আপনার নেই।',403);
+      const data=sheets(report(new URLSearchParams(req.url.split('?')[1]||''))),x=url.endsWith('xlsx');audit(a.u,'রিপোর্ট ডাউনলোড করেছেন');
+      res.writeHead(200,{'Content-Type':x?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="report-${today()}.${x?'xlsx':'csv'}"`,'Cache-Control':'no-store'});
+      return res.end(x?xlsx([['Orders',data.orders],['Summary',data.summary]]):csv(data.orders))}
     const r=routes.find(r=>r.method===req.method&&(m=url.match(r.re)));need(r,'পাওয়া যায়নি।',404);
-    const ip=(process.env.TRUST_PROXY==='1'&&String(req.headers['x-forwarded-for']||'').split(',').pop().trim())||req.socket.remoteAddress;
-    let body={};
+    let body={};const ip=clientIp(req);need(!url.startsWith('/api/')||!limited('g'+ip,900,6e4),'অনেক বেশি অনুরোধ। একটু পরে চেষ্টা করুন।',429);
     if(req.method!=='GET'){need(String(req.headers['content-type']).startsWith('application/json'),'ভুল অনুরোধ।',415);
-      const me=session(),big=/^\/api\/(apply|agent\/shops|settings)$/.test(url)||LVL[me?.role]>=1;body=await readJson(req,big?5e6:2e4)}
+      const me=session(),big=/^\/api\/(apply|agent\/shops|settings)$/.test(url)||LVL[me?.role]>=1,chat=me&&/^\/api\/tickets(\/\d+)?$/.test(url);body=await readJson(req,chat?115e5:big?5e6:2e4)}
     const me=session();
     if(r.who!==null){need(me,'আবার লগইন করুন।',401);if(r.who==='agent')need(me.role==='agent','এই ক্ষমতা আপনার নেই।',403);else if(r.who==='owner')need(me.role==='owner','এই ক্ষমতা আপনার নেই।',403);else if(r.who==='staff')need(LVL[me.role]>=1,'এই ক্ষমতা আপনার নেই।',403);else if(r.who!=='in')allow(me,r.who)}
-    const ctx={query:new URLSearchParams(req.url.split('?')[1]||''),body,ip,res,sid,me,m,secure:process.env.INSECURE_COOKIE!=='1'};
+    const ctx={query:new URLSearchParams(req.url.split('?')[1]||''),body,ip,res,sid,me,m,secure:process.env.INSECURE_COOKIE!=='1',ua:req.headers['user-agent']};
     let out;
     if(req.method==='GET')out=r.fn(ctx);
-    else{db.exec('BEGIN IMMEDIATE');const queued=outbox.length;try{out=r.fn(ctx);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');outbox.length=queued;jobs.length=0;throw e}flush();for(const j of jobs.splice(0))sendJob(j)}
+    else{db.exec('BEGIN IMMEDIATE');const queued=outbox.length;try{out=r.fn(ctx);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');outbox.length=queued;jobs.length=0;throw e}finally{for(const f of deferred.splice(0))f()}flush();for(const j of jobs.splice(0))sendJob(j);if(!QUIET.test(url))changed()}
     send(200,out);
   }catch(e){if(!(e instanceof Bad))console.error(e);if(res.headersSent)return res.end();send(e instanceof Bad?e.code:500,{error:e instanceof Bad?e.message:'সার্ভারে সমস্যা হয়েছে।'})}
 }).listen(PORT,()=>console.log('চালু হয়েছে: http://localhost:'+PORT));
