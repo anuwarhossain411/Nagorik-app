@@ -206,3 +206,14 @@ button.full .tl{position:relative;background:rgba(0,0,0,.6);color:#fff;border-ra
   #fab{right:28px}
   #sheet{align-items:center}.panel{border-radius:24px}
 }
+
+/* পেমেন্ট মাধ্যম, লাল রঙের মেয়াদ, নতুন অর্ডারের ঘণ্টা */
+.payrow{display:flex;gap:10px;align-items:center;margin:8px 0}.paylogo{width:44px;height:44px;object-fit:contain;background:#fff;color:#111}.payno{white-space:pre-wrap;user-select:all}
+.exp,.exp .timer{color:#ff4d4f;background:none;font-weight:700}.exp{margin-top:5px;font-size:13px}
+#alertbar{position:fixed;z-index:60;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 10px);width:min(440px,94vw);background:var(--surface-glass);backdrop-filter:blur(18px);border:2px solid var(--border-glow);border-radius:16px;padding:12px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+#alertbar pre{white-space:pre-wrap;font:inherit;font-size:13px;max-height:30vh;overflow:auto;margin:8px 0}
+/* হোমের বাটন আরেকটু ছোট */
+.quick button,.ops.home button{min-height:72px;border-radius:12px;font-size:11px}
+.quick .logo,.ops.home .logo{width:44px;height:44px;font-size:22px}
+.quick button>span[aria-hidden],.quick .mv>span{height:44px;line-height:44px;font-size:31px}
+@media screen and (min-width:900px){.quick button,.ops.home button{min-height:92px}}
