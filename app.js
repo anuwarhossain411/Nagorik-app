@@ -1,5 +1,5 @@
 'use strict';
-const OPS=[['gp','গ্রামীণফোন','#0a6fc2'],['robi','রবি','#c4262e'],['bl','বাংলালিংক','#d96a00'],['at','এয়ারটেল','#b3125a'],['tt','টেলিটক','#1d8a3a']];
+const OPS=[['gp','গ্রামীণফোন','#0a6fc2'],['robi','রবি','#c4262e'],['bl','বাংলালিংক','#d96a00'],['at','এয়ারটেল','#b3125a'],['tt','টেলিটক','#1d8a3a'],['sk','স্কিটো','#7b2cbf']];
 const ANIM={'':'নেই',ball:'ক্রিকেট বল',kick:'ফুটবল',rain:'বৃষ্টি',storm:'ঝড়',fire:'আগুন',gift:'উপহার'},ICON={'':'📶',ball:'🏏',kick:'⚽',rain:'🌧️',storm:'🌀',fire:'🔥',gift:'🎁'};
 const ST={wait:'পেন্ডিং',ok:'পরিশোধিত',done:'সম্পন্ন',bad:'বাতিল (রিজেক্ট)'},ROLE={owner:'ওনার',super:'সুপার অ্যাডমিন',support:'সাপোর্ট',admin:'অ্যাডমিন',sub:'সাব অ্যাডমিন',agent:'এজেন্ট',shop:'দোকান',customer:'গ্রাহক'},LVL={customer:0,shop:0,agent:0,support:1,sub:2,admin:3,super:4,owner:5};
 const PERMS=[['orders','অর্ডার'],['funds','টাকা লেনদেন'],['offers','অফার'],['packs','প্যাকেজ, সার্ভিস ও ব্যানার'],['users','অ্যাকাউন্ট'],['reports','হিসাব'],['support','সাপোর্ট']];
@@ -15,12 +15,12 @@ const opt=(l,s)=>l.map(([k,t])=>`<option value="${k}" ${String(k)===String(s)?'s
 const sel=(id,label,l,s)=>`<label for="${id}">${label}</label><select id="${id}">${opt(l,s)}</select>`;
 const tabs=(l,c,a)=>`<div class="tabs">${l.map(([k,t])=>`<button data-a="${a}" data-v="${k}" aria-pressed="${k===c}">${t}</button>`).join('')}</div>`;
 const field=(id,label,val='',type='text')=>`<label for="${id}">${label}</label><input id="${id}" type="${type}" value="${esc(val)}">`;
-const pic=(id,label)=>`<label for="${id}">${label}${files[id]?' ✓':''}</label><input id="${id}" type="file" accept="image/*" data-pic>`;
+const pic=(id,label)=>`<label for="${id}">${label}${files[id]?' ✓':''}</label><input id="${id}" type="file" accept="image/*" data-pic>${typeof files[id]==='string'?`<img class="picprev" src="${files[id]}" alt="বাছা ছবি">`:''}`;
 const box=(id,label,on)=>`<label><input type="checkbox" id="${id}" ${on?'checked':''}> ${label}</label>`;
 const btn=(a,t,val='',cls='')=>`<button class="${cls}" data-a="${a}" data-v="${esc(val)}" style="margin-top:8px">${t}</button>`;
 const empty=t=>`<p class="card">${t}</p>`;
 const img=(id,cls,alt='')=>`<img class="${cls}" src="/files/${+id}" alt="${esc(alt)}">`;
-const opLogo=id=>D.settings['logo_'+id]?img(D.settings['logo_'+id],'logo',op(id)[1]):`<span class="logo" style="background:${op(id)[2]}">${op(id)[1][0]}</span>`;
+const opLogo=id=>D.settings['logo_'+id]?img(D.settings['logo_'+id],'logo oplogo',op(id)[1]):`<span class="logo" style="background:${op(id)[2]}">${op(id)[1][0]}</span>`;
 const store=(k,val)=>{try{if(val===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(val))}catch(e){return null}};
 /* উত্তর না পাওয়া পর্যন্ত একই অনুরোধে একই চাবি, তাই নেট কেটে গেলেও দুবার হয় না */
 const unsent={};
@@ -86,7 +86,7 @@ const guessOp=n=>({'017':'gp','013':'gp','018':'robi','019':'bl','014':'bl','016
 /* ---- স্লাইডার ---- */
 /* ব্যানার না থাকলেও স্লাইডার দেখায় */
 const slides=()=>D.banners.length?D.banners:[{text:D.settings.company+' · নতুন অফার দেখুন',anim:'gift',link:'offers',until:0},{text:'সব সিমের মিনিট, এমবি ও কম্বো',anim:'fire',link:'offers',until:0},{text:'মোবাইল রিচার্জ করুন সহজে',anim:'storm',link:'recharge',until:0}];
-const slider=()=>slides().length?`<div class="slider" id="slider"><div class="track" id="track">${slides().map((b,i)=>`<div class="slide ${b.img?'im':''}" data-i="${i}" ${b.link?`data-a="blink" data-v="${i}" role="button" tabindex="0"`:''}>${b.img?img(b.img,'',b.text):''}${b.anim?`<span class="anim ${b.anim}" aria-hidden="true">${ICON[b.anim]}</span>`:''}<b>${esc(b.text)}</b>${b.until>Date.now()?`<em class="count">⏱ ${timer(b.until)}</em>`:''}</div>`).join('')}</div><div class="dots">${slides().map((b,i)=>`<i data-i="${i}"></i>`).join('')}</div></div>`:'';
+const slider=()=>slides().length?`<div class="slider" id="slider"><div class="track" id="track">${slides().map((b,i)=>`<div class="slide ${b.img?'im':''}" data-i="${i}" ${b.link?`data-a="blink" data-v="${i}" role="button" tabindex="0"`:''}>${b.img?img(b.img,'',b.text):''}${b.anim?`<span class="anim ${b.anim}" aria-hidden="true">${ICON[b.anim]}</span>`:''}${b.text?`<b>${esc(b.text)}</b>`:''}${b.until>Date.now()?`<em class="count">⏱ ${timer(b.until)}</em>`:''}</div>`).join('')}</div><div class="dots">${slides().map((b,i)=>`<i data-i="${i}"></i>`).join('')}</div></div>`:'';
 function slide(){const t=$('#track');const len=slides().length;if(!t||!len)return;const n=((U.slide%len)+len)%len;t.style.transform=`translate3d(-${n*100}%,0,0)`;
   for(const x of t.children)x.classList.toggle('on',+x.dataset.i===n);document.querySelectorAll('.dots i').forEach(d=>d.classList.toggle('on',+d.dataset.i===n))}
 /* ---- প্যাকেজ কার্ড ---- */
@@ -114,7 +114,7 @@ const orderNote=o=>o.note?`<div class="card ok" style="margin:6px 0 0"><div clas
 const orderCard=o=>`<div class="card order ${o.status}"><div class="row between"><b>${esc(o.label)}</b><b>৳${bn(o.amt)}</b></div><div>${esc(o.num)} · <span class="tag ${o.status}">${ST[o.status]}</span></div><div class="mut">#${o.id} · ${when(o.at)}${o.cashback?' · ক্যাশব্যাক ৳'+bn(o.cashback):''}</div>${orderNote(o)}${o.kind==='pack'&&allPacks().some(p=>p.name===o.label&&p.op===o.op)?btn('again','আবার কিনুন',o.id):''}</div>`;
 /* ---- হোম ---- */
 function balanceCard(){const me=D.me;
-  if(!me)return `<div class="balance"><div><div class="small">রিচার্জ করতে লগইন করুন</div><b>অ্যাকাউন্ট খুলতে ১ মিনিট লাগে</b></div><button class="p" data-a="login">লগইন</button></div>`;
+  if(!me)return `<div class="balance"><div><div class="small">রিচার্জ করতে লগইন করুন</div><b>রেজিস্ট্রেশন করতে ১ মিনিট সময় লাগে</b></div><button class="signup" data-a="signup">সাইন আপ</button></div>`;
   return `<div class="balance"><div class="grow"><div class="small">মেইন ব্যালেন্স</div><div class="big">৳${bn(me.balance)}</div><div class="small">কমিশন ওয়ালেট <b>৳${bn(me.cwallet)}</b></div></div><button class="p" data-a="tab" data-v="wallet">+ অ্যাড মানি</button></div>`}
 /* হোম বাটনের রং, ছবি ও অ্যানিমেশন (ওনার ঠিক করেন) */
 const tileCfg=()=>{try{return JSON.parse(D.settings.tiles||'{}')}catch{return {}}};
@@ -128,13 +128,22 @@ function tile(key,attrs,icon,label,extra=''){const t=tileCfg()[key]||{},full=t.f
 const QUICK=[['recharge','📱','মোবাইল রিচার্জ'],['bill','💡','ইউটিলিটি বিল'],['ff','🔥','Free Fire'],['pubg','🎯','PUBG']];
 const quick=()=>`<div class="quick">${QUICK.map(([k,i,t])=>tile(k,`data-a="quick" data-v="${k}"`,`<span aria-hidden="true">${i}</span>`,t)).join('')}</div>`;
 const opGrid=()=>`<div class="ops">${[['','সব'],...OPS.map(o=>[o[0],o[1]])].map(([k,t])=>tile(k||'all',`data-a="opage" data-v="${k}" aria-pressed="${U.op===k}"`,k?opLogo(k):'<span class="logo all">★</span>',t)).join('')}${tile('divisional','data-a="tab" data-v="divisional"','<span class="logo all">📍</span>','বিভাগীয় অফার')}${tile('offers','data-a="tab" data-v="offers"','<span class="logo all shine">✨</span>','নতুন অফার',newBadge)}</div>`;
+/* ব্যানার তালিকা: প্রতিটার নিজের ছবি আর নিজের লিংক */
+const LINKS=[['','কোথাও না'],['offers','অফার'],['divisional','বিভাগীয় অফার'],['recharge','রিচার্জ'],['services','সার্ভিস'],['best','সেরা প্যাকেজ'],['url','নিচের ওয়েব লিংকে']];
+const bannerRow=(b,i)=>{const web=b.link?.startsWith('https');return `<div class="card brow"><b>${bn(i+1)}. ${esc(b.text||'ছবির ব্যানার')}</b>${b.active?'':' <span class="tag bad">লুকানো</span>'}${b.until&&b.until<Date.now()?' <span class="tag wait">সময় শেষ</span>':''}${b.img?img(b.img,'bthumb',b.text):''}${pic('bim'+b.id,'ছবি বদলান')}${sel('blk'+b.id,'চাপলে কোথায় যাবে',LINKS,web?'url':b.link||'')}${field('bur'+b.id,'টার্গেট লিংক (https://…)',web?b.link:'','url')}<div class="row">${btn('bsave','ছবি ও লিংক সেভ',b.id,'p')}${btn('edit','এডিট',b.id)}${btn('del','ডিলিট','banners/'+b.id)}</div></div>`};
+/* একটা লিংক লিখলে সেটাই যাবে, তালিকা থেকে "ওয়েব লিংক" না বাছলেও */
+const linkOf=(pick,url)=>pick==='url'||(!pick&&url.trim())?url.trim():pick;
 /* অপারেটর ও ধরন বাছাই: এমবি, মিনিট, কম্বো */
 const KINDS=[['','সব ধরন'],['এমবি','এমবি'],['মিনিট','মিনিট'],['বান্ডেল','কম্বো']];
-const picker=()=>chips([['','সব সিম'],...OPS.map(o=>[o[0],o[1]])],U.hop||'','hop')+chips(KINDS,U.htype||'','htype');
-const fits=p=>(!U.hop||p.op===U.hop)&&(!U.htype||p.type===U.htype);
-function homeList(){const l=allPacks().filter(fits).sort((a,b)=>(!!(b.deal||b.tag||b.cost<b.price))-(!!(a.deal||a.tag||a.cost<a.price))||b.id-a.id),camp=D.offers.filter(o=>!U.hop||!o.op||o.op===U.hop);
+const opChips=(cur,act,all='সব সিম')=>`<div class="chips opf">${[['',all,''],...OPS].map(([k,t,c])=>`<button data-a="${act}" data-v="${k}" aria-pressed="${k===cur}"${c?` style="--c:${c}"`:''}>${t}</button>`).join('')}</div>`;
+const kindBtns=()=>`<div class="kinds">${KINDS.map(([k,t])=>`<button class="k${k==='এমবি'?'mb':k==='মিনিট'?'min':k?'combo':'all'}" data-a="htype" data-v="${k}" aria-pressed="${k===(U.htype||'')}">${t}</button>`).join('')}</div>`;
+const picker=()=>opChips(U.hop||'','hop')+kindBtns();
+const words=p=>(p.name+' '+op(p.op)[1]+' '+p.type+(p.type==='বান্ডেল'?' কম্বো':'')+' '+p.days+' দিন '+bn(p.days)+' দিন '+p.price+' '+bn(p.price)+' '+p.district).toLowerCase();
+const fits=p=>(!U.hop||p.op===U.hop)&&(!U.htype||p.type===U.htype)&&words(p).includes((U.hq||'').toLowerCase());
+const searchBox=()=>`<label for="hq">অফার খুঁজুন</label><input id="hq" type="search" value="${esc(U.hq||'')}" placeholder="যেমন: ৩০ দিন, ১০০, কম্বো">`;
+function homeList(){const l=allPacks().filter(fits).sort((a,b)=>(!!(b.deal||b.tag||b.cost<b.price))-(!!(a.deal||a.tag||a.cost<a.price))||b.id-a.id),camp=D.offers.filter(o=>(!U.hop||!o.op||o.op===U.hop)&&(!U.hq||o.name.toLowerCase().includes(U.hq.toLowerCase())));
   return camp.map(offerCard).join('')+(l.map(card).join('')||empty(allPacks().length?'এই বাছাইয়ে কোনো অফার নেই।':'এখনো কোনো প্যাকেজ যোগ করা হয়নি।'))}
-const preview=()=>`<h2>সব অফার</h2><div id="hpick">${picker()}</div><div id="hlist">${homeList()}</div>`;
+const preview=()=>`<h2>সব অফার</h2>${searchBox()}<div id="hpick">${picker()}</div><div id="hlist">${homeList()}</div>`;
 function homeView(){const me=D.me;
   let h=balanceCard()+slider()+installBtn()+(me?.mustpw?'<p class="card wait">দোকান থেকে খোলা অ্যাকাউন্ট। ব্যালেন্স ব্যবহারের আগে প্রোফাইল থেকে পাসওয়ার্ড বদলান।</p>':'')+quick()+(D.cats.length?'<button class="link" data-a="tab" data-v="services">🧩 শিক্ষা, টিকিট ও অন্যান্য সার্ভিস ›</button>':'')+opGrid()+ads();
   if(me?.role==='shop'){const t=M.orders.filter(o=>sameDay(o.at,Date.now())&&o.status!=='bad'),sum=k=>t.reduce((n,o)=>n+o[k],0);
@@ -149,7 +158,7 @@ const recents=()=>[...new Set([...M.orders.filter(o=>o.kind==='recharge'||o.kind
 const numField=val=>`<label for="num">মোবাইল নম্বর (১১ সংখ্যা)</label><div class="row nowrap"><input id="num" type="tel" inputmode="numeric" maxlength="11" list="nums" autocomplete="tel" value="${esc(val)}" placeholder="01XXXXXXXXX"><button type="button" data-a="contacts" aria-label="কন্টাক্ট থেকে বাছুন">👥</button></div><datalist id="nums">${recents().map(n=>`<option value="${esc(n)}">${esc(C.find(c=>c.u===n)?.name||'')}</option>`).join('')}</datalist>
   <div class="chips">${myNum()?`<button data-a="mynum">নিজের নম্বর</button>`:''}<button data-a="othernum">অন্য নম্বর</button></div>${favBox()}`;
 function rechargeView(){const cur=U.rop||U.op||'gp';
-  return title('মোবাইল রিচার্জ')+`<div class="card">${numField(myNum())}<label>অপারেটর</label><div class="ops small5" id="ropbox">${OPS.map(o=>`<button data-a="rop" data-v="${o[0]}" aria-pressed="${cur===o[0]}">${opLogo(o[0])}${o[1]}</button>`).join('')}</div>
+  return title('মোবাইল রিচার্জ')+`<div class="card">${numField(myNum())}<label>অপারেটর</label><div class="ops" id="ropbox">${OPS.map(o=>`<button data-a="rop" data-v="${o[0]}" aria-pressed="${cur===o[0]}">${opLogo(o[0])}${o[1]}</button>`).join('')}</div>
   <label>সংযোগের ধরন</label><div class="seg" id="postbox"><button data-a="post" data-v="" aria-pressed="true">প্রিপেইড</button><button data-a="post" data-v="1" aria-pressed="false">পোস্টপেইড</button></div>
   <div class="chips amounts">${[50,100,200,500].map(a=>`<button data-a="amount" data-v="${a}">৳${bn(a)}</button>`).join('')}</div>${field('ramt','টাকার পরিমাণ (২০ থেকে ৫০০০)','','number')}
   <p class="card wait">সিমে লোন থাকলে রিচার্জের টাকা থেকে কেটে নিতে পারে।</p>${box('loanok','আমি বুঝেছি')}<button class="p wide" data-a="recharge">এগিয়ে যান</button></div>`}
@@ -159,17 +168,19 @@ function buyView(p){const list=D.divisions[p.district];
   ${list?sel('bdist',esc(p.district)+': নম্বরটা কোন জেলার',list.map(d=>[d,d]),list.includes(U.district)?U.district:list[0]):''}${p.district?`<p class="card wait">এই অফার শুধু ${esc(p.district)}-এর জন্য। অন্য এলাকার নম্বরে নাও চলতে পারে।</p>`:''}${box('remind','মেয়াদ শেষের আগে মনে করিয়ে দিন',true)}<div class="row"><button class="p grow" data-a="order">এগিয়ে যান</button><button data-a="back">ফিরে যান</button></div></div>`}
 /* ---- অফার স্ক্রিন ---- */
 const TAGS=[['','সব নতুন'],['dhamaka','ধামাকা'],['cashback','ক্যাশব্যাক'],['special','স্পেশাল']];
-function offersView(){const l=allPacks().filter(fits).filter(p=>U.tag?p.tag===U.tag:(p.tag||p.deal||p.cost<p.price)).sort((a,b)=>(a.until||9e15)-(b.until||9e15));
-  return title('নতুন অফার '+newBadge)+picker()+chips(TAGS,U.tag,'tag')+(U.tag?'':D.offers.filter(o=>!U.hop||!o.op||o.op===U.hop).map(offerCard).join(''))+(l.map(card).join('')||empty('এই ট্যাবে এখন কোনো অফার নেই।'))+`<div class="row">${btn('opage','সব প্যাকেজ','')}${btn('tab','⭐ সেরা প্যাকেজ খুঁজুন','best')}</div>`}
+function offersView(){const l=newOffers();
+  return title('নতুন অফার '+newBadge)+searchBox()+picker()+chips(TAGS,U.tag,'tag')+`<div id="olist">${offerList(l)}</div>`+`<div class="row">${btn('opage','সব প্যাকেজ','')}${btn('tab','⭐ সেরা প্যাকেজ খুঁজুন','best')}</div>`}
+const offerList=l=>(U.tag?'':D.offers.filter(o=>(!U.hop||!o.op||o.op===U.hop)&&(!U.hq||o.name.toLowerCase().includes(U.hq.toLowerCase()))).map(offerCard).join(''))+(l.map(card).join('')||empty('এই ট্যাবে এখন কোনো অফার নেই।'));
+const newOffers=()=>allPacks().filter(fits).filter(p=>U.tag?p.tag===U.tag:(p.tag||p.deal||p.cost<p.price)).sort((a,b)=>(a.until||9e15)-(b.until||9e15));
 /* বিভাগ বা জেলার প্রথম কয়েক অক্ষর */
 const areaNames=()=>[...Object.keys(D.divisions),...D.districts];
 const areaHits=t=>{const x=t.trim().normalize();return x?areaNames().filter(a=>a.normalize().startsWith(x)).slice(0,8):[]};
 const areaFits=p=>{if(!U.area)return true;const inside=(a,d)=>a===d||!!D.divisions[a]?.includes(d);return inside(p.district,U.area)||inside(U.area,p.district)};
 function divisionalView(){
-  return title('বিভাগীয় অফার')+`<div class="card"><label for="aq">বিভাগ বা জেলা (২-৩ অক্ষর লিখুন)</label><input id="aq" autocomplete="off" placeholder="যেমন: রাজ, কুমি" value="${esc(U.area)}"><div class="chips" id="ahits"></div>${U.area?btn('area','✕ সব এলাকা',''):chips(Object.keys(D.divisions).map(d=>[d,d.replace(' বিভাগ','')]),U.area,'area')}
-  ${chips([['','সব'],...OPS.map(o=>[o[0],o[1]])],U.op,'sim')}<label for="max">বাজেট: ৳<b id="maxv">${bn(U.max)}</b> পর্যন্ত</label><input id="max" type="range" min="20" max="2000" step="10" value="${U.max}"><label for="q">কীওয়ার্ড</label><input id="q" value="${esc(U.q)}" placeholder="যেমন: মিনিট, ৩০ দিন"></div><div id="list"></div>`}
-function packsView(){return title(U.op?op(U.op)[1]+' অফার':'সব অফার')+chips([['','সব'],...OPS.map(o=>[o[0],o[1]])],U.op,'sim')+D.offers.filter(o=>!U.op||!o.op||o.op===U.op).map(offerCard).join('')+
-  `<div class="card">${distPick()}<label for="q">খুঁজুন</label><input id="q" value="${esc(U.q)}">${sel('type','ধরন',KINDS,U.type)}<label for="max">বাজেট: ৳<b id="maxv">${bn(U.max)}</b> পর্যন্ত</label><input id="max" type="range" min="20" max="2000" step="10" value="${U.max}"></div><div id="list"></div>`}
+  return title('বিভাগীয় অফার')+`<div class="card"><label for="aq">বিভাগ বা জেলা (২-৩ অক্ষর লিখুন)</label><input id="aq" autocomplete="off" placeholder="যেমন: রাজ, কুমি" value="${esc(U.area)}"><div class="chips" id="ahits"></div>${U.area?btn('area','✕ সব এলাকা',''):chips(Object.keys(D.divisions).map(d=>[d,d.replace(' বিভাগ','')]),U.area,'area','divf')}
+  ${opChips(U.op,'sim','সব')}${kindBtns()}<label for="max">বাজেট: ৳<b id="maxv">${bn(U.max)}</b> পর্যন্ত</label><input id="max" type="range" min="20" max="2000" step="10" value="${U.max}"><label for="q">কীওয়ার্ড</label><input id="q" value="${esc(U.q)}" placeholder="যেমন: মিনিট, ৩০ দিন"></div><div id="list"></div>`}
+function packsView(){return title(U.op?op(U.op)[1]+' অফার':'সব অফার')+opChips(U.op,'sim','সব')+kindBtns()+D.offers.filter(o=>!U.op||!o.op||o.op===U.op).map(offerCard).join('')+
+  `<div class="card">${distPick()}<label for="q">খুঁজুন</label><input id="q" value="${esc(U.q)}"><label for="max">বাজেট: ৳<b id="maxv">${bn(U.max)}</b> পর্যন্ত</label><input id="max" type="range" min="20" max="2000" step="10" value="${U.max}"></div><div id="list"></div>`}
 const distPick=()=>`<label for="district">আপনার জেলা (নাম লিখুন বা বেছে নিন)</label><input id="district" list="dlist" autocomplete="off" value="${esc(U.district)}" placeholder="যেমন: ঢাকা"><datalist id="dlist">${D.districts.map(d=>`<option value="${d}">`).join('')}</datalist>${U.district?btn('nodist','জেলা মুছুন'):''}`;
 /* পুরো নাম, অথবা শুরুর অক্ষর যদি একটাই জেলার সাথে মেলে */
 function findDist(text,partial){const t=text.trim().normalize();if(!t)return '';const all=D.districts.filter(d=>d.normalize().startsWith(t));
@@ -177,7 +188,7 @@ function findDist(text,partial){const t=text.trim().normalize();if(!t)return '';
 function setDist(d){if(d===U.district)return;store('district',d);U.district=d;U.msg='';act(()=>{})}
 function list(){
   const el=$('#list');if(!el)return;const q=U.q.toLowerCase(),div=U.tab==='divisional';
-  const fits=p=>(!U.op||p.op===U.op)&&(div||!U.type||p.type===U.type)&&p.cost<=U.max&&(p.name+' '+op(p.op)[1]+' '+p.type+' '+p.days+' '+bn(p.days)+' দিন '+p.district).toLowerCase().includes(q);
+  const fits=p=>(!U.op||p.op===U.op)&&(!U.htype||p.type===U.htype)&&p.cost<=U.max&&words(p).includes(q);
   const l=(div?D.areaPacks.filter(areaFits):D.packs).filter(fits).sort((a,b)=>a.cost-b.cost);
   el.innerHTML=l.map(card).join('')||empty('এই খোঁজে কোনো অফার নেই।');
 }
@@ -230,7 +241,7 @@ const shopForm=()=>`${field('sname','দোকানের নাম')}${field('
 function chrome_(){const me=D.me,staff=!!A,authing=!me&&U.tab==='auth',show=!staff&&!authing;
   const items=me?.role==='agent'?[['home','🏠','হোম'],['shops','🏪','দোকান'],['history','🧾','হিস্ট্রি'],['profile','👤','প্রোফাইল']]:[['home','🏠','হোম'],['offers','🎁','অফার'],['history','🧾','হিস্ট্রি'],['profile','👤','প্রোফাইল']];
   $('#nav').hidden=!show;$('#nav').innerHTML=items.map(([k,i,t])=>`<button data-a="nav" data-v="${k}" aria-pressed="${U.tab===k}"><span aria-hidden="true">${i}</span>${t}</button>`).join('');
-  const f=$('#fab');f.hidden=!show||U.tab==='support';const s=D.settings;f.innerHTML=(s.suppicon?img(s.suppicon,'',''):'<span class="lamp" aria-hidden="true">🪔</span>')+'<small>আলাদিন</small>';
+  const f=$('#fab');f.hidden=!show||U.tab==='support';const s=D.settings;f.classList.toggle('pic',!!s.suppicon);f.innerHTML=(s.suppicon?img(s.suppicon,'',''):'<span class="lamp" aria-hidden="true">🪔</span>')+'<small>আলাদিন</small>';
   document.body.classList.toggle('member',show)}
 function applyTheme(s){const r=document.documentElement,hex=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),lum=c=>{const[a,b,d]=hex(c);return .299*a+.587*b+.114*d};
   for(const [k,v] of [['--bg-primary','th_bg'],['--surface-glass','th_surface'],['--accent-primary','th_accent'],['--accent-secondary','th_accent2'],['--text-primary','th_text'],['--border-glow','th_glow']])r.style.setProperty(k,s[v]);
@@ -275,7 +286,7 @@ function ticketView(staff){
   if(staff)return list;
   return `<p class="mut">${ROLE[D.me.role]} · ID ${D.me.uid} নিজে থেকেই যুক্ত হবে। সরাসরি সাপোর্ট ডেস্কে যায়।</p><details class="card" ${T.length?'':'open'}><summary>নতুন সমস্যা জানান</summary>${field('tsub','বিষয়')}${sel('tord','কোন অর্ডার নিয়ে (ঐচ্ছিক)',[['','কোনো অর্ডার না'],...M.orders.slice(0,20).map(o=>[o.id,`#${o.id} ${o.label}`])])}<label for="ttext">বিস্তারিত</label><textarea id="ttext" rows="4" maxlength="1000"></textarea>${attachField()}<p class="mut">পাসওয়ার্ড, পিন বা OTP কখনো লিখবেন না।</p>${btn('tnew','পাঠান','','p')}</details>`+list;
 }
-const genie=()=>`<div class="genie card"><div class="spirit" aria-hidden="true"><i></i><span>🧞</span><b>🪔</b></div><p>বলুন! আপনাকে কিভাবে সহযোগিতা করতে পারি?</p></div>`;
+const genie=()=>`<div class="genie card">${D.settings.suppicon?img(D.settings.suppicon,'botpic','আলাদিন'):'<div class="spirit" aria-hidden="true"><i></i><span>🧞</span><b>🪔</b></div>'}<p>বলুন! আপনাকে কিভাবে সহযোগিতা করতে পারি?</p></div>`;
 const attachField=()=>`<label for="tfile">ছবি (JPG/PNG) বা ছোট ভিডিও (MP4, ৮ এমবি পর্যন্ত)</label><input id="tfile" type="file" accept="image/jpeg,image/png,video/mp4"><div id="tprev"></div><progress id="tprog" max="100" value="0" hidden></progress>`;
 let attach=null;
 /* আপলোডের অগ্রগতি দেখাতে XHR */
@@ -343,7 +354,7 @@ function adminView(){
     ${box('tbgon','ঘরের পেছনের রং বদলাব',!!cf.bg)}${field('tbg','ঘরের রং',cf.bg||'#16213a','color')}${box('tlcon','লোগোর গোল অংশের রং বদলাব',!!cf.lc)}${field('tlc','লোগোর রং',cf.lc||'#12b76a','color')}
     ${pic('timg','ছবি বা অ্যানিমেশন (PNG, JPG বা GIF)')}${box('tfull','ছবিটা পুরো ঘর জুড়ে দেখান',!!cf.full)}${cf.img?box('tnoimg','আগের ছবি তুলে দিন'):''}${sel('tanim','নড়াচড়া',Object.entries(ANIM).map(([a,n])=>[a,n]),cf.anim||'')}
     <div class="row">${btn('tsave','সেভ করুন','','p')}${btn('treset','আসল চেহারায় ফেরান')}</div></div><h2>দেখতে এমন হবে</h2>${quick()}${opGrid()}`}
-  if(t==='banners'){const b=D.allBanners.find(b=>b.id===U.edit);h+=`<div class="card">${field('btext','ব্যানার বা বিজ্ঞাপনের লেখা',b?.text)}${sel('banim','অ্যানিমেশন (ঝড়, আগুন ইত্যাদি)',Object.entries(ANIM),b?.anim||'')}${pic('bimg','ছবি বা GIF (ঐচ্ছিক)')}${sel('blinkto','চাপলে কোথায় যাবে',[['','কোথাও না'],['offers','অফার'],['divisional','বিভাগীয় অফার'],['recharge','রিচার্জ'],['services','সার্ভিস'],['best','সেরা প্যাকেজ'],['url','নিচের ওয়েব লিংকে']],b?.link?.startsWith('https')?'url':b?.link||'')}${field('blurl','ওয়েব লিংক (https://…)',b?.link?.startsWith('https')?b.link:'','url')}${field('buntil','কোন তারিখ ও সময়ে শেষ হবে (ঐচ্ছিক)',dtv(b?.until),'datetime-local')}${field('bhours','কাউন্টডাউন: আর কত ঘণ্টা (ঐচ্ছিক)','','number')}${b?.until?box('bnoend','কাউন্টডাউন তুলে দিন'):''}${box('bactive','দেখাবে',b?b.active:1)}${btn('saveb',b?'আপডেট করুন':'যোগ করুন','','p')}</div>`+D.allBanners.map(b=>`<div class="card row"><span class="grow">${esc(b.text)}${b.active?'':' <span class="tag bad">লুকানো</span>'}${b.until&&b.until<Date.now()?' <span class="tag wait">সময় শেষ</span>':''}</span>${btn('edit','এডিট',b.id)}${btn('del','ডিলিট','banners/'+b.id)}</div>`).join('')}
+  if(t==='banners'){const b=D.allBanners.find(b=>b.id===U.edit);h+=`<div class="card">${field('btext','ব্যানার বা বিজ্ঞাপনের লেখা',b?.text)}${sel('banim','অ্যানিমেশন (ঝড়, আগুন ইত্যাদি)',Object.entries(ANIM),b?.anim||'')}${pic('bimg','ছবি বা GIF (ঐচ্ছিক)')}${sel('blinkto','চাপলে কোথায় যাবে',[['','কোথাও না'],['offers','অফার'],['divisional','বিভাগীয় অফার'],['recharge','রিচার্জ'],['services','সার্ভিস'],['best','সেরা প্যাকেজ'],['url','নিচের ওয়েব লিংকে']],b?.link?.startsWith('https')?'url':b?.link||'')}${field('blurl','ওয়েব লিংক (https://…)',b?.link?.startsWith('https')?b.link:'','url')}${field('buntil','কোন তারিখ ও সময়ে শেষ হবে (ঐচ্ছিক)',dtv(b?.until),'datetime-local')}${field('bhours','কাউন্টডাউন: আর কত ঘণ্টা (ঐচ্ছিক)','','number')}${b?.until?box('bnoend','কাউন্টডাউন তুলে দিন'):''}${box('bactive','দেখাবে',b?b.active:1)}${btn('saveb',b?'আপডেট করুন':'যোগ করুন','','p')}</div>`+`<div class="card"><h3>একসাথে অনেক ছবি</h3><p class="mut">ব্যানার আছে ${bn(D.allBanners.length)}টি, সর্বোচ্চ ২৪টি।</p><label for="bmulti">ছবিগুলো একসাথে বাছুন</label><input id="bmulti" type="file" accept="image/*" multiple><div class="mut" id="bmcount">${files.bmulti?bn(files.bmulti.length)+'টি ছবি বাছা আছে':''}</div>${btn('bulkb','সব যোগ করুন','','p')}</div>`+D.allBanners.map((b,i)=>bannerRow(b,i)).join('')}
   if(t==='services'){const c=A.cats.find(c=>'c'+c.id===U.edit),x=A.services.find(x=>x.id===U.edit)||{active:1,comm:0,acomm:0,fee:0,field:'প্লেয়ার আইডি',minamt:'',maxamt:''},cn=id=>A.cats.find(c=>c.id===id)?.name||'';
     h+=`<details class="card" ${c?'open':''}><summary>ক্যাটাগরি (${bn(A.cats.length)})</summary>${field('ctname','ক্যাটাগরির নাম',c?.name)}${field('ctnote','গ্রাহকের জন্য সতর্কবার্তা (ঐচ্ছিক)',c?.note)}${box('ctactive','চালু',c?c.active:1)}${btn('savec',c?'আপডেট করুন':'যোগ করুন',c?c.id:'','p')}${A.cats.map(c=>`<div class="line"><span class="grow">${esc(c.name)}${c.active?'':' (বন্ধ)'}</span>${btn('editc','এডিট',c.id)}${btn('del','ডিলিট','categories/'+c.id)}</div>`).join('')}</details>
     <div class="card"><h3>${U.edit&&x.id?'সার্ভিস বদলান':'নতুন সার্ভিস বা গেম টপ-আপ'}</h3>${sel('svcat','ক্যাটাগরি',A.cats.map(c=>[c.id,c.name]),x.cat||A.cats.find(c=>c.name==='গেম টপ-আপ')?.id)}${field('svname','নাম (যেমন: গেমের নাম আর পরিমাণ)',x.name)}${field('svdesc','বিবরণ (ঐচ্ছিক)',x.descr)}${field('svfield','গ্রাহক কী লিখবে',x.field)}${field('svprice','নির্দিষ্ট দাম (০ বা খালি হলে গ্রাহক টাকা লিখবে)',x.price||'','number')}${field('svmin','সর্বনিম্ন টাকা (দাম খালি থাকলে)',x.minamt||'','number')}${field('svmax','সর্বোচ্চ টাকা (দাম খালি থাকলে)',x.maxamt||'','number')}${field('svbuy','আমার কেনা দাম (লাভ হিসাবের জন্য)',x.buycost||'','number')}${field('svfee','সার্ভিস চার্জ (টাকা)',x.fee,'number')}${field('svcomm','দোকানের কমিশন %',x.comm,'number')}${field('svacomm','ওই দোকানের এজেন্টের কমিশন %',x.acomm,'number')}
@@ -396,7 +407,7 @@ function proceed(body,rows,total){if(!D.me)return act(()=>needLogin(body.kind===
 const checkNum=n=>{if(!/^01[3-9]\d{8}$/.test(n))throw new Error('১১ সংখ্যার সঠিক নম্বর দিন (ইংরেজি অংকে)।');return n};
 const checkAmt=(a,lo,hi)=>{const n=+a;if(!Number.isInteger(n)||n<lo||n>hi)throw new Error(`টাকা ${bn(lo)} থেকে ${bn(hi)} এর মধ্যে দিন।`);return n};
 const pressed=(id,fallback)=>$(`#${id} [aria-pressed=true]`)?.dataset.v??fallback;
-const goTab=x=>{U.tab=x;U.ticket=null;U.buy=null;U.cat=null;U.svc=null;U.game='';U.bill='';attach=null;files={};scrollTo(0,0)};
+const goTab=x=>{U.tab=x;U.ticket=null;U.buy=null;U.cat=null;U.svc=null;U.game='';U.bill='';U.hq='';attach=null;files={};scrollTo(0,0)};
 /* এই কাজগুলো পাতা নতুন করে লোড করে না, তাই লেখা ঘরগুলো থেকে যায় */
 const redrawList=()=>{if(U.tab==='home'){$('#hpick').innerHTML=picker();$('#hlist').innerHTML=homeList()}else render()};
 const LOCAL={
@@ -458,6 +469,9 @@ const ACT={
   savearea:async()=>{await api('me/area','POST',{area:v('myarea')});U.msg='জেলা সেভ হয়েছে।'},
   clshow:()=>{U.clday=v('clday')},
   clsave:async()=>{if(!confirm('ক্লোজ করলে আর বদলানো যাবে না। এই দিনের পরের লেনদেন এতে থাকবে না। নিশ্চিত?'))return;await api('close','POST',{day:CL.day,counted:v('clcount'),note:v('clnote')});U.msg='দিন ক্লোজ হয়েছে।'},
+  bsave:async id=>{await api('banners','POST',{id:+id,link:linkOf(v('blk'+id),v('bur'+id)),img:files['bim'+id]});delete files['bim'+id];U.msg='ব্যানার সেভ হয়েছে।'},
+  bulkb:async()=>{const l=files.bmulti;if(!l?.length)throw new Error('আগে ছবি বাছুন।');const room=24-D.allBanners.length;if(l.length>room)throw new Error(`আর ${bn(Math.max(0,room))}টি ব্যানার যোগ করা যাবে। কম ছবি বাছুন।`);
+    for(const data of l)await api('banners','POST',{text:'',img:data});delete files.bmulti;U.msg=bn(l.length)+'টি ব্যানার যোগ হয়েছে।'},
   tsave:async()=>{await api('tiles','POST',{key:v('tkey'),bg:ck('tbgon')?v('tbg'):'',lc:ck('tlcon')?v('tlc'):'',img:files.timg,noimg:ck('tnoimg'),full:ck('tfull'),anim:v('tanim')});files={};U.msg='সেভ হয়েছে।'},
   treset:async()=>{await api('tiles','POST',{key:v('tkey'),reset:true});files={};U.msg='আসল চেহারায় ফিরেছে।'},
   logoutall:async()=>{if(!confirm('সব ডিভাইস থেকে লগআউট করবেন?'))return;await api('logout-all','POST');U.tab='home';U.atab='dash'},
@@ -492,7 +506,7 @@ const ACT={
   st:x=>{const[id,status]=x.split(':'),o=A.orders.find(o=>o.id==id);if(status==='bad'&&!confirm(o.paid?'ক্যান্সেল করলে ব্যালেন্সের টাকা ফেরত যাবে।':o.status==='ok'?'টাকা পাওয়া গেছে। ক্যান্সেল করলে হাতে ফেরত দিতে হবে।':'ক্যান্সেল করবেন?'))return;return api('orders/'+id,'POST',{status,note:v('note_'+id)})},
   savep:async()=>{await api('packs','POST',{id:U.edit,tag:v('ptag'),cashback:v('pcash'),hidden:ck('phidden'),buycost:v('pbuy'),code:v('pcode'),district:v('pdist'),op:v('pop'),type:v('ptype'),name:v('pname'),gb:v('pgb'),min:v('pmin'),days:v('pdays'),price:v('pprice'),offer:v('poffer'),untilAt:dtn(v('puntil')),hours:v('phours'),noend:ck('noend'),anim:v('panim'),img:files.pimg});U.edit=null;files={};U.msg='সেভ হয়েছে।'},
   saveo:async()=>{await api('offers','POST',{id:U.edit,district:v('odist'),name:v('oname'),pct:v('opct'),op:v('oop'),anim:v('oanim'),ends:v('oends'),active:ck('oactive'),img:files.oimg,ids:[...document.querySelectorAll('.opk:checked')].map(c=>+c.value)});U.edit=null;files={};U.msg='সেভ হয়েছে।'},
-  saveb:async()=>{await api('banners','POST',{id:U.edit,untilAt:dtn(v('buntil')),hours:v('bhours'),noend:ck('bnoend'),active:ck('bactive'),link:v('blinkto')==='url'?v('blurl'):v('blinkto'),anim:v('banim'),text:v('btext'),img:files.bimg});U.edit=null;files={};U.msg='সেভ হয়েছে।'},
+  saveb:async()=>{await api('banners','POST',{id:U.edit,untilAt:dtn(v('buntil')),hours:v('bhours'),noend:ck('bnoend'),active:ck('bactive'),link:linkOf(v('blinkto'),v('blurl')),anim:v('banim'),text:v('btext'),img:files.bimg});U.edit=null;files={};U.msg='সেভ হয়েছে।'},
   del:x=>{if(confirm('মুছে ফেলবেন?'))return api(x,'DELETE')},
   appr:x=>{const[u,status,as]=x.split(':');return userAct(u,{act:'status',status,as},'হয়েছে।')},
   addu:()=>api('users','POST',{u:v('nu'),pw:v('npw'),role:v('nr')}).then(()=>{U.msg='অ্যাকাউন্ট খোলা হয়েছে।'}),
@@ -516,15 +530,19 @@ document.addEventListener('submit',e=>{e.preventDefault();act(async()=>{const r=
     if(!$('#code'))$('#pw').parentElement.insertAdjacentHTML('afterend',codeField);$('#code').focus();return false}U.need2fa=false;U.tab='home';U.atab='dash';U.msg='';resume()})});
 document.addEventListener('change',async e=>{const t=e.target;if(t.closest('#view'))U.dirty=true;
   if(t.id==='wallet')syncPin();
+  if(t.id==='bmulti'){const list=[...t.files].slice(0,24),out=$('#bmcount');delete files.bmulti;out.textContent='ছবি তৈরি হচ্ছে…';
+    try{const data=[];for(const f of list){if(f.type==='image/gif'&&f.size>15e5)throw new Error('GIF ১.৫ এমবির মধ্যে দিন।');data.push(f.type==='image/gif'?await readData(f):await shrink(f))}if(!t.isConnected)return;files.bmulti=data;out.textContent=bn(data.length)+'টি ছবি বাছা হয়েছে'}catch(x){t.value='';out.textContent='';$('#err').textContent=x.message}return}
   if(t.id==='tkey'){U.tkey=t.value;files={};render();return}
   if(t.id==='tfile'){const f=t.files[0],p=$('#tprev');attach=null;p.innerHTML='';if(!f)return;
     try{if(f.type==='video/mp4'){if(f.size>8e6)throw new Error('ভিডিও ৮ এমবির মধ্যে দিন। ছোট করে কেটে পাঠান।');attach=await readData(f);p.innerHTML='<video class="attach" controls muted></video>';p.firstChild.src=URL.createObjectURL(f)}
       else{attach=await shrink(f);p.innerHTML='<img class="attach" alt="প্রিভিউ">';p.firstChild.src=attach}}catch(x){t.value='';$('#err').textContent=x.message}return}if(t.id==='type'){U.type=t.value;list()}if(t.id==='district'){const d=findDist(t.value,true);if(d===null)$('#err').textContent='এই নামে একটা জেলা পাওয়া যায়নি। পুরো নাম লিখুন বা তালিকা থেকে বেছে নিন।';else{t.value=d;$('#err').textContent='';setDist(d)}}if(t.dataset.pic===undefined||!t.files[0])return;
-  try{const f=t.files[0];if(f.type==='image/gif'&&f.size>15e5)throw new Error('GIF ১.৫ এমবির মধ্যে দিন।');files[t.id]=f.type==='image/gif'?await readData(f):await shrink(f);const l=document.querySelector(`label[for="${t.id}"]`);if(!l.textContent.endsWith('✓'))l.textContent+=' ✓'}catch(x){$('#err').textContent=x.message}});
+  try{const f=t.files[0];if(f.type==='image/gif'&&f.size>15e5)throw new Error('GIF ১.৫ এমবির মধ্যে দিন।');const data=f.type==='image/gif'?await readData(f):await shrink(f);if(!t.isConnected)return;files[t.id]=data;
+    let pv=t.nextElementSibling;if(!pv?.classList.contains('picprev')){pv=document.createElement('img');pv.className='picprev';pv.alt='বাছা ছবি';t.after(pv)}pv.src=data;const l=document.querySelector(`label[for="${t.id}"]`);if(!l.textContent.endsWith('✓'))l.textContent+=' ✓'}catch(x){$('#err').textContent=x.message}});
 document.addEventListener('input',e=>{const id=e.target.id;if(e.target.closest('#view'))U.dirty=true;
   if(id==='district'){const d=findDist(e.target.value);if(d)setDist(d);return}if(id==='nq'){U.nq=e.target.value;filterPeople();return}
-  if(id==='num'){const g=guessOp(e.target.value),box=$('#ropbox');if(g&&box&&e.target.value.length===11){U.rop=g;for(const c of box.children)c.setAttribute('aria-pressed',c.dataset.v===g)}return}
+  if(id==='num'){const g=guessOp(e.target.value),box=$('#ropbox');if(g&&box&&e.target.value.length===11&&!(g==='gp'&&pressed('ropbox','')==='sk')){U.rop=g;for(const c of box.children)c.setAttribute('aria-pressed',c.dataset.v===g)}return}
   if(id==='aq'){const t=e.target.value,hits=areaHits(t);if(!t.trim()){U.area='';list()}else if(hits[0]?.normalize()===t.trim().normalize()){U.area=hits[0];list()}$('#ahits').innerHTML=hits.map(a=>`<button data-a="area" data-v="${a}">${a}</button>`).join('');return}
+  if(id==='hq'){U.hq=e.target.value.trim();if(U.tab==='home')$('#hlist').innerHTML=homeList();else $('#olist').innerHTML=offerList(newOffers());return}
   if(id==='q')U.q=e.target.value.trim();else if(id==='max'){U.max=+e.target.value;$('#maxv').textContent=bn(U.max)}else return;list()});
 /* লাইভ সিঙ্ক: সার্ভারে কিছু বদলালে নতুন করে আনে। কেউ লিখতে থাকলে তার লেখা মোছে না */
 async function sync(){if(!D)return;const busyNow=busy||U.dirty||U.buy||!$('#sheet').hidden||Object.keys(files).length||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')||[...document.querySelectorAll('video')].some(x=>!x.paused);

@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS approvals(id INTEGER PRIMARY KEY, at INTEGER, by TEXT
 for(const [c,d] of [['totp','TEXT'],['totp_on','INTEGER NOT NULL DEFAULT 0'],['totp_last','INTEGER NOT NULL DEFAULT 0'],['backup','TEXT']])if(!db.prepare('PRAGMA table_info(users)').all().some(x=>x.name===c))db.exec(`ALTER TABLE users ADD COLUMN ${c} ${d}`);
 const q=(s,...a)=>db.prepare(s).all(...a), one=(s,...a)=>db.prepare(s).get(...a), run=(s,...a)=>db.prepare(s).run(...a);
 
-const OPS=['gp','robi','bl','at','tt'], TYPES=['এমবি','মিনিট','বান্ডেল'], ANIMS=['','ball','kick','rain','storm','fire','gift'], PAYS=['bkash','nagad','rocket'];
+const OPS=['gp','robi','bl','at','tt','sk'], TYPES=['এমবি','মিনিট','বান্ডেল'], ANIMS=['','ball','kick','rain','storm','fire','gift'], PAYS=['bkash','nagad','rocket'];
 const DISTRICTS='বাগেরহাট বান্দরবান বরগুনা বরিশাল ভোলা বগুড়া ব্রাহ্মণবাড়িয়া চাঁদপুর চট্টগ্রাম চুয়াডাঙ্গা কক্সবাজার কুমিল্লা ঢাকা দিনাজপুর ফরিদপুর ফেনী গাইবান্ধা গাজীপুর গোপালগঞ্জ হবিগঞ্জ জামালপুর যশোর ঝালকাঠি ঝিনাইদহ জয়পুরহাট খাগড়াছড়ি খুলনা কিশোরগঞ্জ কুড়িগ্রাম কুষ্টিয়া লক্ষ্মীপুর লালমনিরহাট মাদারীপুর মাগুরা মানিকগঞ্জ মেহেরপুর মৌলভীবাজার মুন্সিগঞ্জ ময়মনসিংহ নওগাঁ নড়াইল নারায়ণগঞ্জ নরসিংদী নাটোর চাঁপাইনবাবগঞ্জ নেত্রকোনা নীলফামারী নোয়াখালী পাবনা পঞ্চগড় পটুয়াখালী পিরোজপুর রাজবাড়ী রাজশাহী রাঙামাটি রংপুর সাতক্ষীরা শরীয়তপুর শেরপুর সিরাজগঞ্জ সুনামগঞ্জ সিলেট টাঙ্গাইল ঠাকুরগাঁও'.split(' ');
 const DIVISIONS=Object.fromEntries(Object.entries({'ঢাকা':'ঢাকা ফরিদপুর গাজীপুর গোপালগঞ্জ কিশোরগঞ্জ মাদারীপুর মানিকগঞ্জ মুন্সিগঞ্জ নারায়ণগঞ্জ নরসিংদী রাজবাড়ী শরীয়তপুর টাঙ্গাইল','চট্টগ্রাম':'বান্দরবান ব্রাহ্মণবাড়িয়া চাঁদপুর চট্টগ্রাম কক্সবাজার কুমিল্লা ফেনী খাগড়াছড়ি লক্ষ্মীপুর নোয়াখালী রাঙামাটি','রাজশাহী':'বগুড়া জয়পুরহাট নওগাঁ নাটোর চাঁপাইনবাবগঞ্জ পাবনা রাজশাহী সিরাজগঞ্জ','খুলনা':'বাগেরহাট চুয়াডাঙ্গা যশোর ঝিনাইদহ খুলনা কুষ্টিয়া মাগুরা মেহেরপুর নড়াইল সাতক্ষীরা','বরিশাল':'বরগুনা বরিশাল ভোলা ঝালকাঠি পটুয়াখালী পিরোজপুর','সিলেট':'হবিগঞ্জ মৌলভীবাজার সুনামগঞ্জ সিলেট','রংপুর':'দিনাজপুর গাইবান্ধা কুড়িগ্রাম লালমনিরহাট নীলফামারী পঞ্চগড় রংপুর ঠাকুরগাঁও','ময়মনসিংহ':'জামালপুর ময়মনসিংহ নেত্রকোনা শেরপুর'}).map(([k,v])=>[k+' বিভাগ',v.split(' ')]));
 const inArea=(area,d)=>!area||area===d||!!DIVISIONS[area]?.includes(d);
@@ -106,7 +106,7 @@ if(!one("SELECT 1 FROM users WHERE role='owner'")){
 for(const a of q('SELECT u,role FROM users WHERE uid IS NULL ORDER BY at'))setUid(a.u,a.role);
 
 /* ---- সেটিংস, দাম ---- */
-const DEF={company:'নাগরিক রিচার্জ অ্যাপ',arOn:'',arUrl:'',arMethod:'POST',arHeaders:'',arBody:'',arSuccess:'',arOp_gp:'GP',arOp_robi:'ROBI',arOp_bl:'BL',arOp_at:'AIRTEL',color:'#12852f',tiles:'',th_bg:'#070d1a',th_surface:'#16213a',th_accent:'#12b76a',th_accent2:'#7c5cff',th_text:'#eef3ff',th_glow:'#3ee6b0',suppicon:'',logo_tt:'',arOp_tt:'TELETALK',rechargeCost:'100',helpline:'01777-735884',subLimit:'5000',loginimg:'',paynote:'',bkash:'',nagad:'',rocket:'',refBonus:'0',refNew:'0',shopComm:'2',agentRate:'3',bills:'1',logo:'',logo_gp:'',logo_robi:'',logo_bl:'',logo_at:'',tgToken:'',tgChat:'',approveOver:'0'};
+const DEF={company:'নাগরিক রিচার্জ অ্যাপ',arOn:'',arUrl:'',arMethod:'POST',arHeaders:'',arBody:'',arSuccess:'',arOp_gp:'GP',arOp_robi:'ROBI',arOp_bl:'BL',arOp_at:'AIRTEL',color:'#12852f',tiles:'',th_bg:'#070d1a',th_surface:'#16213a',th_accent:'#12b76a',th_accent2:'#7c5cff',th_text:'#eef3ff',th_glow:'#3ee6b0',suppicon:'',logo_tt:'',arOp_tt:'TELETALK',logo_sk:'',arOp_sk:'SKITTO',rechargeCost:'100',helpline:'01777-735884',subLimit:'5000',loginimg:'',paynote:'',bkash:'',nagad:'',rocket:'',refBonus:'0',refNew:'0',shopComm:'2',agentRate:'3',bills:'1',logo:'',logo_gp:'',logo_robi:'',logo_bl:'',logo_at:'',tgToken:'',tgChat:'',approveOver:'0'};
 const settings=()=>({...DEF,...Object.fromEntries(q('SELECT * FROM settings').map(r=>[r.k,r.v]))});
 const isSecret=k=>k.startsWith('tg')||k.startsWith('ar');
 const publicSettings=()=>Object.fromEntries(Object.entries(settings()).filter(([k])=>!isSecret(k)));
@@ -537,9 +537,11 @@ on('POST','tiles','owner',({body,me})=>{const key=String(body.key);need(TILE_KEY
     const id=saveImg(body.img);if(id)t.img=id;if(body.noimg)delete t.img;
     t.anim=ANIMS.includes(body.anim)?body.anim:'';t.full=body.full?1:0;all[key]=t}
   run('INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v','tiles',JSON.stringify(all));audit(me.u,'হোম বাটন বদলেছেন: '+key);return {}});
-on('POST','banners','packs',({body,me})=>{const t=str(body.text,100,'ব্যানারের লেখা দিন।'),old=body.id?one('SELECT * FROM banners WHERE id=?',+body.id):null,img=saveImg(body.img)??old?.img??null,anim=ANIMS.includes(body.anim)?body.anim:'',link=String(body.link??old?.link??'').trim();
+on('POST','banners','packs',({body,me})=>{const old=body.id?one('SELECT * FROM banners WHERE id=?',+body.id):null;
+  need(old||one('SELECT COUNT(*) n FROM banners').n<24,'ব্যানার সর্বোচ্চ ২৪টি। নতুন দিতে আগে একটা ডিলিট করুন।');
+  const img=saveImg(body.img)??old?.img??null,raw=String(body.text??old?.text??'').trim(),t=raw||!img?str(raw,100,'ব্যানারের লেখা বা ছবি দিন।'):'',anim=body.anim===undefined?old?.anim||'':ANIMS.includes(body.anim)?body.anim:'',link=String(body.link??old?.link??'').trim();
   need(!link||BLINKS.includes(link)||/^https:\/\/[^\s"'<>]{4,300}$/.test(link),'লিংক https:// দিয়ে শুরু হতে হবে।');
-  const hours=Number(body.hours)||0,until=body.noend?0:endTime(Number(body.untilAt)||0,hours,old),active=body.active===false?0:1;
+  const hours=Number(body.hours)||0,until=body.noend?0:endTime(Number(body.untilAt)||0,hours,old),active=body.active===undefined&&old?old.active:body.active===false?0:1;
   if(old)run('UPDATE banners SET text=?,img=?,anim=?,until=?,active=?,link=? WHERE id=?',t,img,anim,until,active,link,old.id);else run('INSERT INTO banners(text,img,anim,until,active,link) VALUES(?,?,?,?,?,?)',t,img,anim,until,active,link);audit(me.u,'ব্যানার সেভ: '+t);return {}});
 on('DELETE','banners/(\\d+)','packs',({m})=>{run('DELETE FROM banners WHERE id=?',+m[1]);return {}});
 
@@ -585,7 +587,7 @@ on('POST','settings','owner',({body,me})=>{
   out.helpline=String(s.helpline||'').trim().slice(0,30);out.subLimit=String(int(s.subLimit??5000,0,1000000,'সাব অ্যাডমিনের সীমা ভুল।'));
   for(const k of PAYS){out[k]=String(s[k]||'').trim();need(!out[k]||isPhone(out[k]),'পেমেন্ট নম্বর ঠিক নেই।')}
   for(const k of ['shopComm','agentRate']){const n=Number(s[k]);need(n>=0&&n<=20,'কমিশন ০ থেকে ২০% এর মধ্যে দিন।');out[k]=String(n)}
-  for(const k of ['loginimg','suppicon','logo','logo_gp','logo_robi','logo_bl','logo_at','logo_tt']){const id=saveImg(s[k]);if(id)out[k]=String(id)}
+  for(const k of ['loginimg','suppicon','logo','logo_gp','logo_robi','logo_bl','logo_at','logo_tt','logo_sk']){const id=saveImg(s[k]);if(id)out[k]=String(id)}
   for(const k of ['th_bg','th_surface','th_accent','th_accent2','th_text','th_glow'])if(s[k]!==undefined){need(/^#[0-9a-f]{6}$/i.test(s[k]),'রঙ ভুল।');out[k]=s[k]}
   if(s.suppiconOff)out.suppicon='';
   if(s.approveOver!==undefined){out.approveOver=String(int(s.approveOver||0,0,10000000,'অনুমোদনের সীমা ভুল।'));need(out.approveOver==='0'||approvers('').length>=2,'দুজনের অনুমোদন চালু করতে আগে টাকা লেনদেনের অনুমতিসহ অন্তত একজন অ্যাডমিন যোগ করুন।')}

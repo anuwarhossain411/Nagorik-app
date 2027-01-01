@@ -121,3 +121,30 @@ button.full .tl{position:relative;background:rgba(0,0,0,.6);color:#fff;border-ra
 @media (prefers-reduced-motion:reduce){.mv,.spirit span,.spirit i,.genie p{animation:none!important}.spirit i{display:none}}
 .quick .tl{font-size:inherit}
 .quick .logo{font-size:22px}
+
+/* সাইন আপ বাটন */
+.balance .signup{background:linear-gradient(180deg,#ffd166,#ff9f1c);border-color:transparent;color:#2b1600;font-weight:800;white-space:nowrap}
+/* বড় ও স্পষ্ট লোগো */
+.ops{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ops button{min-height:106px;font-size:13px}
+.ops .logo{width:60px;height:60px;font-size:26px}
+.quick .logo{width:52px;height:52px;font-size:28px}.quick button>span[aria-hidden],.quick .mv>span{font-size:34px}
+.pack .logo,.offer .logo{width:52px;height:52px;font-size:22px}
+.logo.oplogo{object-fit:contain;background:#fff;padding:3px}
+/* অপারেটর, বিভাগ ও ধরন বাছাইয়ের আলাদা রং */
+.chips.opf button{--c:var(--accent-primary);background:color-mix(in srgb,var(--c) 30%,var(--surface-glass));border:1px solid var(--c)}
+.chips.opf button[aria-pressed=true]{background:var(--c);color:#fff;border:2px solid #fff}
+.chips.divf button{background:color-mix(in srgb,#0f9d9a 32%,var(--surface-glass));border:1px solid #16c4c0}
+.chips.divf button[aria-pressed=true]{background:#0b7f7c;color:#fff;border:2px solid #fff}
+.kinds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:10px 0}
+.kinds button{color:#fff;font-weight:700;padding:11px 2px;border:2px solid transparent}
+.kinds .kall{background:#475569}.kinds .kmb{background:#1565c0}.kinds .kmin{background:#c2560a}.kinds .kcombo{background:#8e24aa}
+.kinds button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 14px rgba(255,255,255,.55)}
+/* ছবি বাছার প্রিভিউ ও ব্যানার তালিকা */
+.picprev{display:block;max-width:100%;max-height:120px;margin-top:6px;border-radius:10px;object-fit:contain}
+.bthumb{display:block;width:100%;max-height:160px;object-fit:contain;margin:8px 0;border-radius:10px;background:rgba(0,0,0,.3)}
+/* চ্যাটবটের ছবি: না কেটে পুরো ফ্রেম জুড়ে */
+#fab.pic{width:76px;height:76px;border-radius:16px;margin-bottom:12px}
+#fab.pic img{width:100%;height:100%;object-fit:contain;border-radius:0}
+#fab.pic small{position:absolute;bottom:-15px;left:0;right:0;text-align:center}
+.botpic{display:block;width:100%;height:auto;max-height:300px;object-fit:contain}
