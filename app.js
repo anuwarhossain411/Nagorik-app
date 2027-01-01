@@ -1,5 +1,5 @@
 'use strict';
-const OPS=[['gp','গ্রামীণফোন','#0a6fc2'],['robi','রবি','#c4262e'],['bl','বাংলালিংক','#d96a00'],['at','এয়ারটেল','#b3125a'],['tt','টেলিটক','#1d8a3a'],['sk','স্কিটো','#7b2cbf']];
+const OPS=[['gp','গ্রামীণফোন','#0a6fc2'],['robi','রবি','#c4262e'],['bl','বাংলালিংক','#d96a00'],['at','Airtel / Cirkle','#b3125a'],['tt','টেলিটক','#1d8a3a'],['sk','স্কিটো','#7b2cbf']];
 const ANIM={'':'নেই',ball:'ক্রিকেট বল',kick:'ফুটবল',rain:'বৃষ্টি',storm:'ঝড়',fire:'আগুন',gift:'উপহার'},ICON={'':'📶',ball:'🏏',kick:'⚽',rain:'🌧️',storm:'🌀',fire:'🔥',gift:'🎁'};
 const ST={wait:'পেন্ডিং',ok:'পরিশোধিত',done:'সম্পন্ন',bad:'বাতিল (রিজেক্ট)'},ROLE={owner:'ওনার',super:'সুপার অ্যাডমিন',support:'সাপোর্ট',admin:'অ্যাডমিন',sub:'সাব অ্যাডমিন',agent:'এজেন্ট',shop:'দোকান',customer:'গ্রাহক'},LVL={customer:0,shop:0,agent:0,support:1,sub:2,admin:3,super:4,owner:5};
 const PERMS=[['orders','অর্ডার'],['funds','টাকা লেনদেন'],['offers','অফার'],['packs','প্যাকেজ, সার্ভিস ও ব্যানার'],['users','অ্যাকাউন্ট'],['reports','হিসাব'],['support','সাপোর্ট']];
