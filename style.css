@@ -148,3 +148,61 @@ button.full .tl{position:relative;background:rgba(0,0,0,.6);color:#fff;border-ra
 #fab.pic img{width:100%;height:100%;object-fit:contain;border-radius:0}
 #fab.pic small{position:absolute;bottom:-15px;left:0;right:0;text-align:center}
 .botpic{display:block;width:100%;height:auto;max-height:300px;object-fit:contain}
+
+/* হোমের বাটন: সমান মাপ, কম উচ্চতা, বড় লোগো */
+.quick,.ops.home{display:flex;flex-wrap:wrap;justify-content:center;gap:9px}
+.quick button,.ops.home button{width:calc((100% - 27px)/4);min-height:82px;height:auto;padding:4px 2px;gap:2px;border-radius:13px;justify-content:center;font-size:11.5px;line-height:1.2}
+.quick button.full,.ops.home button.full{justify-content:flex-end}
+.quick .logo,.ops.home .logo{width:52px;height:52px;font-size:26px}
+.quick button>span[aria-hidden],.quick .mv>span{display:block;height:52px;line-height:52px;font-size:36px}
+/* হোমে বাছা বাটনের আলাদা আলো নেই; সব বাটনে পালা করে হালকা আলো */
+.ops.home button[aria-pressed=true]{border:1px solid var(--edge);box-shadow:var(--bevel)}
+.ops.home button[aria-pressed=true]::after,.ops.home button[aria-pressed=true] .logo::after{content:none}
+.quick button,.ops.home button{animation:tileglow 9.1s linear infinite}
+@keyframes tileglow{0%,15%,100%{box-shadow:var(--bevel)}7%{box-shadow:0 0 0 1px var(--border-glow),0 0 15px 2px color-mix(in srgb,var(--border-glow) 70%,transparent),var(--bevel)}}
+.quick button:nth-child(1){animation-delay:0.0s}.quick button:nth-child(2){animation-delay:0.7s}.quick button:nth-child(3){animation-delay:1.4s}.quick button:nth-child(4){animation-delay:2.1s}.ops.home button:nth-child(1){animation-delay:2.8s}.ops.home button:nth-child(2){animation-delay:3.5s}.ops.home button:nth-child(3){animation-delay:4.2s}.ops.home button:nth-child(4){animation-delay:4.9s}.ops.home button:nth-child(5){animation-delay:5.6s}.ops.home button:nth-child(6){animation-delay:6.3s}.ops.home button:nth-child(7){animation-delay:7.0s}.ops.home button:nth-child(8){animation-delay:7.7s}.ops.home button:nth-child(9){animation-delay:8.4s}
+/* বাছাইয়ের বোতাম ও সারিতে ছোট লোগো */
+.chips.opf button{display:inline-flex;align-items:center;gap:5px;padding:4px 10px 4px 5px}
+.chips.opf button:first-child{padding-left:11px}
+.chips.opf .logo,.oprow .logo{width:20px;height:20px;font-size:11px;box-shadow:none}
+.chips.opf .logo.oplogo,.oprow .logo.oplogo{padding:1px}
+.oprow{display:flex;align-items:center;gap:5px}
+.loanwarn{font-weight:600}
+/* গোল লোগো: স্কিটো ও আলাদিন */
+.logo.op-sk,.chips.opf .logo.op-sk,.oprow .logo.op-sk{object-fit:cover;padding:0;border-radius:50%;overflow:hidden;aspect-ratio:1}
+#fab.pic{width:68px;height:68px;border-radius:50%}
+#fab.pic img{width:100%;height:100%;object-fit:cover;border-radius:50%;aspect-ratio:1}
+.botpic{width:190px;height:190px;max-height:none;margin:0 auto;border-radius:50%;object-fit:cover}
+.multiprev{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.multiprev img{width:64px;height:28px;object-fit:cover;border-radius:5px}
+.lcard>.row>.logo{width:56px;height:56px;font-size:24px}
+
+/* কম্পিউটারের চওড়া পর্দা। ৯০০ পিক্সেলের নিচে (মোবাইল) কিছুই বদলায় না */
+@media screen and (min-width:900px){
+  body{font-size:16px}
+  main{max-width:672px;padding-top:22px}
+  body[data-page=auth] main{max-width:492px}
+  body:is([data-page=home],[data-page=offers],[data-page=divisional],[data-page=packs],[data-page=best],[data-page=admin]) main{max-width:1072px}
+  /* হোম: সব অপারেটর এক সারিতে, স্লাইডার ছবির মাপে */
+  .slider{max-width:760px;margin-inline:auto}.slide{height:auto;aspect-ratio:2.7/1}
+  .quick button{min-height:104px;font-size:14px}
+  .ops.home button{width:calc((100% - 72px)/9);min-height:104px;font-size:12.5px}
+  body[data-page=admin] :is(.quick,.ops.home){display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  body[data-page=admin] :is(.quick,.ops.home) button{width:auto}
+  /* অফার কার্ড পাশাপাশি */
+  #hlist,#olist,#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-items:start}
+  :is(#hlist,#olist,#list)>.card{margin:0}
+  :is(#hlist,#olist,#list)>p.card{grid-column:1/-1}
+  #hq,#aq,#q{max-width:460px}.kinds{max-width:560px}
+  /* অ্যাডমিন: বাঁ পাশে মেনু */
+  .tabs.side{float:left;width:220px;flex-direction:column;flex-wrap:nowrap;margin:10px 0}
+  .tabs.side button{text-align:left}
+  .tabs.side~*{margin-left:236px}
+  .tabs.side~:is(input,select,textarea){width:calc(100% - 236px)}
+  body[data-page=admin] #view{display:flow-root}
+  body[data-page=admin] .tiles{grid-template-columns:repeat(6,minmax(0,1fr))}
+  body[data-page=admin] .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+  /* নিচের মেনু, আলাদিন, নিশ্চিত করার জানালা */
+  #nav{width:560px}
+  #fab{right:28px}
+  #sheet{align-items:center}.panel{border-radius:24px}
+}

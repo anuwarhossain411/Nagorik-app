@@ -109,7 +109,10 @@ for(const a of q('SELECT u,role FROM users WHERE uid IS NULL ORDER BY at'))setUi
 const DEF={company:'নাগরিক রিচার্জ অ্যাপ',arOn:'',arUrl:'',arMethod:'POST',arHeaders:'',arBody:'',arSuccess:'',arOp_gp:'GP',arOp_robi:'ROBI',arOp_bl:'BL',arOp_at:'AIRTEL',color:'#12852f',tiles:'',th_bg:'#070d1a',th_surface:'#16213a',th_accent:'#12b76a',th_accent2:'#7c5cff',th_text:'#eef3ff',th_glow:'#3ee6b0',suppicon:'',logo_tt:'',arOp_tt:'TELETALK',logo_sk:'',arOp_sk:'SKITTO',rechargeCost:'100',helpline:'01777-735884',subLimit:'5000',loginimg:'',paynote:'',bkash:'',nagad:'',rocket:'',refBonus:'0',refNew:'0',shopComm:'2',agentRate:'3',bills:'1',logo:'',logo_gp:'',logo_robi:'',logo_bl:'',logo_at:'',tgToken:'',tgChat:'',approveOver:'0'};
 const settings=()=>({...DEF,...Object.fromEntries(q('SELECT * FROM settings').map(r=>[r.k,r.v]))});
 const isSecret=k=>k.startsWith('tg')||k.startsWith('ar');
-const publicSettings=()=>Object.fromEntries(Object.entries(settings()).filter(([k])=>!isSecret(k)));
+const FILE_VER=Date.now().toString(36);
+const publicSettings=()=>({...Object.fromEntries(Object.entries(settings()).filter(([k])=>!isSecret(k))),fv:FILE_VER});
+/* নতুন লোগো দিলে হোম বাটনের আগের ছবি সরে যায়, যাতে সব জায়গায় একই লোগো দেখায় */
+function dropTileImg(ops){let all={};try{all=JSON.parse(settings().tiles||'{}')}catch{}let hit=0;for(const o of ops)if(all[o]?.img){delete all[o].img;all[o].full=0;hit=1}if(hit)run('INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v','tiles',JSON.stringify(all))}
 const offers=()=>q('SELECT * FROM offers').map(o=>({...o,ids:JSON.parse(o.ids),live:!!o.active&&(!o.ends||o.ends>=today())}));
 /* dist: গ্রাহকের বেছে নেওয়া জেলা; null হলে স্টাফের জন্য সব প্যাকেজ */
 function priced(dist){const live=offers().filter(o=>o.live),now=Date.now(),all=dist===null;
@@ -529,6 +532,10 @@ on('DELETE','offers/(\\d+)','offers',({me,m})=>{run('DELETE FROM offers WHERE id
 const BLINKS=['offers','divisional','recharge','services','best'];
 const TILE_KEYS=['recharge','bill','ff','pubg','all',...OPS.map(o=>Array.isArray(o)?o[0]:o),'divisional','offers'];
 on('POST','banners/(\\d+)/click',null,({m})=>{run('UPDATE banners SET clicks=clicks+1 WHERE id=?',+m[1]);return {}});
+/* একটা অপারেটরের লোগো আলাদা করে সেভ বা সরানো */
+on('POST','oplogo','owner',({body,me})=>{const o=String(body.op);need(OPS.includes(o),'অপারেটর ভুল।');
+  const id=body.remove?'':saveImg(body.img);need(body.remove||id,'আগে ছবি বাছুন।');
+  run('INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v','logo_'+o,String(id));dropTileImg([o]);audit(me.u,'অপারেটর লোগো বদলেছেন: '+o);return {}});
 /* হোম পেজের বাটনের রং, ছবি ও অ্যানিমেশন */
 on('POST','tiles','owner',({body,me})=>{const key=String(body.key);need(TILE_KEYS.includes(key),'কোন বাটন বেছে নিন।');
   let all={};try{all=JSON.parse(settings().tiles||'{}')}catch{}
@@ -588,6 +595,7 @@ on('POST','settings','owner',({body,me})=>{
   for(const k of PAYS){out[k]=String(s[k]||'').trim();need(!out[k]||isPhone(out[k]),'পেমেন্ট নম্বর ঠিক নেই।')}
   for(const k of ['shopComm','agentRate']){const n=Number(s[k]);need(n>=0&&n<=20,'কমিশন ০ থেকে ২০% এর মধ্যে দিন।');out[k]=String(n)}
   for(const k of ['loginimg','suppicon','logo','logo_gp','logo_robi','logo_bl','logo_at','logo_tt','logo_sk']){const id=saveImg(s[k]);if(id)out[k]=String(id)}
+  dropTileImg(OPS.filter(o=>out['logo_'+o]));
   for(const k of ['th_bg','th_surface','th_accent','th_accent2','th_text','th_glow'])if(s[k]!==undefined){need(/^#[0-9a-f]{6}$/i.test(s[k]),'রঙ ভুল।');out[k]=s[k]}
   if(s.suppiconOff)out.suppicon='';
   if(s.approveOver!==undefined){out.approveOver=String(int(s.approveOver||0,0,10000000,'অনুমোদনের সীমা ভুল।'));need(out.approveOver==='0'||approvers('').length>=2,'দুজনের অনুমোদন চালু করতে আগে টাকা লেনদেনের অনুমতিসহ অন্তত একজন অ্যাডমিন যোগ করুন।')}
